@@ -66,6 +66,16 @@ If you cannot run HiveUp, inspect CI logs or state clearly that validation was n
 
 Do not stop at “CI is green.” Still inspect the diff for security, auth, schema, test, and documentation quality.
 
+### CI and approval blockers
+
+When asked why a reviewed PR cannot merge, distinguish failing checks, missing checks, and unmet review requirements. Inspect the current PR state rather than inferring the blocker from a successful build or an approval notification.
+
+- For a missing CI check, verify whether the CI configuration discovers fork PRs. Match any build result to the exact PR head SHA, upstream repository, required status context, and publishing application.
+- Before recommending credential-bearing CI, review the code and test configuration that the build will execute. Copying a commit to an internal branch does not make it trusted.
+- For repeatedly dismissed approvals, inspect the dismissal messages and timeline. Compare the current branch tips, actual merge base, and diff with the PR’s recorded comparison. An older recorded base SHA alone does not establish a fault.
+- Consult the target repository’s contributor guidance for recovery procedures. For `Autohive-AI/autohive-integrations`, see [Troubleshooting fork CI and stale approvals](https://github.com/Autohive-AI/autohive-integrations/blob/master/CONTRIBUTING.md#troubleshooting-fork-ci-and-stale-approvals).
+- Report whether the blocker is confirmed, what remains uncertain, and what action requires maintainer authorization. A request to review or investigate does not authorize pushing a branch, running credential-bearing CI, closing or reopening the PR, or bypassing protection.
+
 ### 3. General code quality and style
 
 Check for:

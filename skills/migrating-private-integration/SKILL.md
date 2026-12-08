@@ -188,13 +188,13 @@ See the [building-integration](../building-integration/SKILL.md) skill for the f
 
 ## Step 5 — Coordinate three PRs
 
-Open one GitHub issue and one branch per repo. Cross-reference the PRs in each PR body so reviewers can see the complete picture.
+Create one branch per repo; a GitHub issue is not required. Create issues only when explicitly requested. Cross-reference the PRs in each PR body so reviewers can see the complete picture.
 
 ```diagram
 ╭───────────────────────╮     ╭─────────────────────────╮
 │ private: integrations │     │ public: autohive-       │
-│ chore/N/remove-<name> │ ──▶ │ integrations            │
-│  • delete <name>/     │     │ feat/N/migrate-<name>-  │
+│ chore/remove-<name>   │ ──▶ │ integrations            │
+│  • delete <name>/     │     │ feat/migrate-<name>-    │
 │  • update README      │     │ from-private            │
 ╰───────────────────────╯     │  • add <name>/          │
                               │  • update README        │
@@ -214,16 +214,16 @@ Open one GitHub issue and one branch per repo. Cross-reference the PRs in each P
 
 ### Branch names
 
-- Public: `feat/<issue>/migrate-<name>-from-private`
-- Private: `chore/<issue>/remove-<name>-migrated-to-public`
-- SDK: `docs/<issue>/migrating-skill-update`
+- Public: `feat/migrate-<name>-from-private`
+- Private: `chore/remove-<name>-migrated-to-public`
+- SDK: `docs/migrating-skill-update`
 
 ### What each PR body must contain
 
 - A copy of the security/safety/secrets review table from Step 1.
 - Links to the companion PRs in the other repos.
 - The exact HiveUp commands and local validation output, including warnings and test counts.
-- `Closes #<issue>` for the matching issue in that repo.
+- A reference to an existing issue if the work addresses one.
 
 ### Merge order
 
@@ -249,8 +249,7 @@ After all PRs merge:
 
 - Verify the integration appears in the public repo's `README.md`.
 - Verify the private repo no longer lists it (and the "Migrated" section does).
-- If any other repos (`autohive-blog`, `autohive-docs`, the platform repo) reference the old private path, open follow-up issues to update them.
-- Close the GitHub issues if `Closes #N` didn't auto-close them.
+- If any other repos (`autohive-blog`, `autohive-docs`, the platform repo) reference the old private path, report those references as follow-up work.
 
 ## Common Failures and Fixes
 

@@ -48,6 +48,10 @@ from jsonschema import validate, Draft7Validator, RefResolver
 
 # Local Imports
 from autohive_integrations_sdk import __version__
+from autohive_integrations_sdk.permissions import (
+    PermissionContext, PermissionConfig, PermissionDeniedError,
+    PermissionAvailability, PermissionAction, PermissionGroupActions, evaluate_permissions,
+)
 from autohive_integrations_sdk.files import (
     SCHEMA_STORE, FileTransferError, convert_file_inputs, convert_file_outputs,
 )
@@ -216,7 +220,7 @@ class ActionError:
     """Error result returned by action handlers for expected/application-level errors.
 
     When returned from an action handler, output schema validation is skipped
-    and the error is returned to the caller as a ResultType.ERROR result.
+    and the error is returned to the caller as a ResultType.ACTION_ERROR result.
 
     Args:
         message: Human-readable error message
@@ -232,6 +236,17 @@ class ActionError:
     """
     message: str
     cost_usd: Optional[float] = None
+
+@dataclass
+class PermissionActionError(ActionError):
+    """Permission denial in the existing ACTION_ERROR envelope.
+
+    Only this subclass adds code/details. Legacy ActionError serialization is
+    unchanged. Details contain reason, all required groups, and scope options.
+    """
+    code: str = "permission_denied"
+    details: Optional[Dict[str, Any]] = None
+
 
 @dataclass
 class ConnectedAccountInfo:
@@ -297,13 +312,15 @@ class SchemaDefinition:
 
 @dataclass
 class Action(SchemaDefinition):
-    """Empty dataclass that inherits from SchemaDefinition"""
-    pass
+    """An action schema, optional UI label, and explicit AND group requirements."""
+    required_permission_groups: Optional[tuple[str, ...]] = None
+    display_name: Optional[str] = None
 
 @dataclass
 class PollingTrigger(SchemaDefinition):
     """Definition of a polling trigger"""
     polling_interval: timedelta = field(default_factory=timedelta)
+    required_permission_groups: Optional[tuple[str, ...]] = None
 
 @dataclass
 class IntegrationConfig:
@@ -314,6 +331,7 @@ class IntegrationConfig:
     auth: Dict[str, Any]
     actions: Dict[str, Action]
     polling_triggers: Dict[str, PollingTrigger]
+    permissions: Optional[PermissionConfig] = None
 
 # ---- Base Handler Classes ----
 class ActionHandler(ABC):
@@ -406,6 +424,9 @@ class ExecutionContext:
             example ``context.auth["credentials"].get("api_key", "")``); strict
             validation guarantees this shape exists before a handler runs.
         request_config: Override default ``max_retries`` (3) and ``timeout`` (30 s).
+        permissions: Typed workspace policy, supplied only by the trusted runtime.
+            Required for versioned permission configurations, including unscoped actions.
+            SDK checks do not sandbox trusted Python with token or fetch access.
         metadata: Arbitrary metadata forwarded to handlers.
         logger: Custom logger; falls back to ``logging.getLogger(__name__)``.
         file_transport: How the SDK moves large files.  The platform sets it; integration
@@ -422,7 +443,13 @@ class ExecutionContext:
         metadata: Optional[Dict[str, Any]] = None,
         logger: Optional[logging.Logger] = None,
         file_transport: Optional[Dict[str, Any]] = None,
+        *,
+        permissions: Optional[PermissionContext] = None,
     ):
+        if permissions is not None and not isinstance(permissions, PermissionContext):
+            raise TypeError("permissions must be a PermissionContext")
+        self.permissions = permissions
+        """Immutable effective policy from the trusted platform, or None for legacy execution."""
         self.auth = auth
         """Authentication configuration"""
         self.file_transport = file_transport or {}
@@ -706,6 +733,19 @@ class Integration:
     def __init__(self, config: IntegrationConfig):
         self.config = config
         """Integration configuration"""
+        if config.permissions is not None:
+            if "scopes" in config.auth:
+                raise ConfigurationError("permissions cannot be combined with auth.scopes")
+            try:
+                for action in config.actions.values():
+                    if action.display_name is not None and (
+                        not isinstance(action.display_name, str) or not action.display_name.strip()
+                    ):
+                        raise ConfigurationError("Action display_name must be a non-empty string")
+                for operation in (*config.actions.values(), *config.polling_triggers.values()):
+                    operation.required_permission_groups = config.permissions.validate_requirements(operation.required_permission_groups)
+            except (ValueError, TypeError) as error:
+                raise ConfigurationError(str(error)) from error
         self._action_handlers: Dict[str, Type[ActionHandler]] = {}
         """Action handlers"""
         self._polling_handlers: Dict[str, Type[PollingTriggerHandler]] = {}
@@ -739,12 +779,31 @@ class Integration:
         if not config_path.exists():
             raise ConfigurationError(f"Configuration file not found: {config_path}")
 
+        duplicate_keys = []
+
+        def config_object(pairs):
+            result = {}
+            for key, value in pairs:
+                if key in result:
+                    duplicate_keys.append(key)
+                result[key] = value
+            return result
+
         try:
             with open(config_path, 'r') as f:
-                config_data = json.load(f)
+                config_data = json.load(f, object_pairs_hook=config_object)
         except json.JSONDecodeError as e:
             raise ConfigurationError(f"Invalid JSON configuration: {e}")
         
+        permissions = None
+        if "permissions" in config_data:
+            if duplicate_keys:
+                raise ConfigurationError("Duplicate JSON keys in permission-contract configuration")
+            try:
+                permissions = PermissionConfig.parse(config_data["permissions"])
+            except (ValueError, TypeError) as error:
+                raise ConfigurationError(str(error)) from error
+
         # Parse configuration sections
         actions = cls._parse_actions(config_data.get("actions", {}))
         polling_triggers = cls._parse_polling_triggers(config_data.get("polling_triggers", {}))
@@ -755,7 +814,8 @@ class Integration:
             description=config_data["description"],
             auth=config_data.get("auth", {}),
             actions=actions,
-            polling_triggers=polling_triggers
+            polling_triggers=polling_triggers,
+            permissions=permissions,
         )
 
         return cls(config)
@@ -786,7 +846,9 @@ class Integration:
                 name=name,
                 description=data["description"],
                 input_schema=data["input_schema"],
-                output_schema=data["output_schema"]
+                output_schema=data["output_schema"],
+                required_permission_groups=data.get("required_permission_groups"),
+                display_name=data.get("display_name"),
             )
 
         return actions
@@ -803,7 +865,8 @@ class Integration:
                 description=data["description"],
                 polling_interval=interval,
                 input_schema=data["input_schema"],
-                output_schema=data["output_schema"]
+                output_schema=data["output_schema"],
+                required_permission_groups=data.get("required_permission_groups")
             )
 
         return triggers
@@ -880,9 +943,62 @@ class Integration:
             ```
         """
         def decorator(handler_class: Type[ConnectedAccountHandler]):
+            if self.config.permissions is not None and self.config.permissions.connected_account_required_groups is None:
+                raise ConfigurationError("permissions.connected_account.required_permission_groups is required")
             self._connected_account_handler = handler_class
             return handler_class
         return decorator
+
+    def _require_permissions(self, context: ExecutionContext, required_groups) -> None:
+        availability = evaluate_permissions(self.config.permissions, getattr(context, "permissions", None), required_groups)
+        if availability.error is not None:
+            raise availability.error
+
+    def require_permission_groups(self, context: ExecutionContext, *group_ids: str) -> None:
+        """Check trusted operation requirements through the shared evaluator.
+
+        Dynamic executors must obtain requirements from a trusted catalogue on
+        every call. Agent-supplied requirements cannot authorize an operation.
+        Legacy configurations have no permission contract and retain behavior.
+        """
+        self._require_permissions(context, group_ids)
+
+    def get_action_availability(self, context: ExecutionContext) -> Dict[str, PermissionAvailability]:
+        """Return policy availability for every configured action, including denials.
+
+        This does not check handler registration, input schemas, or credentials.
+        Execution uses the same evaluator and always checks policy again.
+        """
+        return {
+            name: evaluate_permissions(self.config.permissions, getattr(context, "permissions", None), action.required_permission_groups)
+            for name, action in self.config.actions.items()
+        }
+
+    def get_permission_groups(self) -> tuple[PermissionGroupActions, ...]:
+        """Return selectable groups WITH action and scope dependencies for a UI.
+
+        Includes labels, OR-of-AND scope options, resource-specific provider
+        definitions, and each action's complete AND requirements. Actions that
+        need several groups appear in every required group. Empty-requirement
+        actions have no selectable group and remain in get_action_availability.
+        Returns an empty tuple for legacy configurations. This is metadata,
+        not authorization; the platform must validate and store selections.
+        """
+        config = self.config.permissions
+        if config is None:
+            return ()
+        return tuple(
+            PermissionGroupActions(
+                group.id, group.display_name, group.description, group.scope_options,
+                tuple(scope for key, scope in config.scopes.items()
+                      if any(key in option for option in group.scope_options)),
+                tuple(PermissionAction(name, action.display_name or name, action.description,
+                                       tuple(action.required_permission_groups))
+                      for name, action in self.config.actions.items()
+                      if action.required_permission_groups and group.id in action.required_permission_groups),
+            )
+            for group in config.groups.values()
+        )
 
     def _validate_auth(self, context: ExecutionContext) -> None:
         """Validate the auth envelope's credentials against ``auth.fields``.
@@ -951,6 +1067,8 @@ class Integration:
             IntegrationResult with action data (ResultType.ACTION),
             action error (ResultType.ACTION_ERROR) if the handler returned ActionError,
             or validation error (ResultType.VALIDATION_ERROR) if schema validation fails.
+            Permission denials use PermissionActionError with code permission_denied
+            and safe structured details. Denied handlers are never constructed.
         """
         try:
             if name not in self._action_handlers:
@@ -958,6 +1076,7 @@ class Integration:
 
             # Validate inputs against action schema
             action_config = self.config.actions[name]
+            self._require_permissions(context, action_config.required_permission_groups)
             validator = _schema_validator(action_config.input_schema)
             errors = sorted(validator.iter_errors(inputs), key=lambda e: e.path)
             if errors:
@@ -1023,6 +1142,11 @@ class Integration:
                 type=ResultType.ACTION,
                 result=result
             )
+        except PermissionDeniedError as e:
+            return IntegrationResult(
+                version=__version__, type=ResultType.ACTION_ERROR,
+                result=PermissionActionError(message=str(e), details=e.to_dict()),
+            )
         except ValidationError as e:
             return IntegrationResult(
                 version=__version__,
@@ -1052,6 +1176,7 @@ class Integration:
             List of records
             
         Raises:
+            PermissionDeniedError: If workspace or provider access is missing.
             ValidationError: If inputs or outputs don't match schema
         """
         if name not in self._polling_handlers:
@@ -1059,6 +1184,7 @@ class Integration:
 
         # Validate trigger configuration
         trigger_config = self.config.polling_triggers[name]
+        self._require_permissions(context, trigger_config.required_permission_groups)
         try:
             validate(inputs, trigger_config.input_schema)
         except Exception as e:
@@ -1101,11 +1227,14 @@ class Integration:
             IntegrationResult containing connected account data
 
         Raises:
+            PermissionDeniedError: If workspace or provider access is missing.
             ValidationError: If no connected account handler is registered or auth is invalid
         """
         if not self._connected_account_handler:
             raise ValidationError("No connected account handler registered")
 
+        requirements = self.config.permissions.connected_account_required_groups if self.config.permissions else None
+        self._require_permissions(context, requirements)
         self._validate_auth(context)
 
         handler = self._connected_account_handler()

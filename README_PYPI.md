@@ -12,6 +12,15 @@ Build integrations for [Autohive](https://autohive.ai)'s AI agent platform. Defi
 
 Requires Python 3.13 or later.
 
+This package version is the first release candidate for SDK 3.0.0. To test it,
+install the prerelease explicitly:
+
+```bash
+pip install "autohive-integrations-sdk==3.0.0rc1"
+```
+
+For the stable SDK 2.1 line:
+
 ```bash
 pip install "autohive-integrations-sdk~=2.1.0"
 ```

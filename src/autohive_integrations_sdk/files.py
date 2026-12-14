@@ -211,7 +211,7 @@ class File:
             response.release()
 
     async def _request(self, source: Any) -> aiohttp.ClientResponse:
-        session = self._context._ensure_session()
+        session = await self._context._ensure_session()
         timeout = aiohttp.ClientTimeout(
             total=None, sock_connect=_CONNECT_TIMEOUT_SECONDS, sock_read=_READ_TIMEOUT_SECONDS)
         try:
@@ -521,7 +521,7 @@ async def _upload(file: File, size: int, chunks: AsyncIterator[bytes], context: 
     timeout = aiohttp.ClientTimeout(
         total=None, sock_connect=_CONNECT_TIMEOUT_SECONDS, sock_read=2 * _READ_TIMEOUT_SECONDS)
     try:
-        async with context._ensure_session().post(
+        async with (await context._ensure_session()).post(
                 grant["url"], data=body(), headers=headers, timeout=timeout) as response:
             if response.status not in (200, 201, 204):
                 text = await _error_text(response)

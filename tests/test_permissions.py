@@ -2,6 +2,7 @@
 
 import json
 from dataclasses import FrozenInstanceError, asdict
+from pathlib import Path
 
 import pytest
 
@@ -45,6 +46,21 @@ def definitions():
                 "scope_options": [["write"]],
             },
         },
+        "controls": [
+            {
+                "id": "files",
+                "display_name": "Files",
+                "options": [
+                    {"id": "off", "display_name": "Off", "groups": []},
+                    {"id": "basic", "display_name": "Basic", "groups": ["read"]},
+                    {
+                        "id": "manage",
+                        "display_name": "Manage",
+                        "groups": ["read", "edit"],
+                    },
+                ],
+            }
+        ],
         "connected_account": {"required_permission_groups": []},
     }
 
@@ -488,3 +504,167 @@ def test_missing_context_and_legacy_context_compatibility(tmp_path, protected_co
     protected_config.pop("permissions")
     legacy = load(tmp_path, protected_config)
     assert legacy.get_action_availability(SimpleNamespace())["test_action"].allowed
+
+
+FIXTURES = Path(__file__).parent / "fixtures" / "permissions"
+
+
+def fixture_json(name):
+    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("case", fixture_json("invalid.json"))
+def test_invalid_shared_variants(tmp_path, case):
+    root = data = fixture_json("mail.json")
+    *parents, key = case["path"].strip("/").split("/")
+    for part in parents:
+        data = data[int(part)] if isinstance(data, list) else data[part]
+    if "value" in case:
+        data[key] = case["value"]
+    else:
+        del data[key]
+    with pytest.raises(ConfigurationError):
+        load(tmp_path, root)
+
+
+@pytest.mark.parametrize("name", ["duplicate.json", "malformed.txt"])
+def test_invalid_raw_fixtures(name):
+    with pytest.raises(ConfigurationError):
+        Integration.load(FIXTURES / name)
+
+
+@pytest.mark.parametrize("case", fixture_json("decisions.json"))
+def test_shared_decisions(case):
+    path = (
+        Path(__file__).parents[1] / "samples" / "permission-groups" / "config.json"
+        if case["config"] == "sample"
+        else FIXTURES / "mail.json"
+    )
+    integration = Integration.load(path)
+    operation = integration.get_permission_manifest()[case["section"]]
+    if case["operation"] is not None:
+        operation = operation[case["operation"]]
+    context = policy(
+        case["allowed_groups"], case["allowed_scopes"], case["granted_scopes"]
+    )
+    result = evaluate_permissions(
+        integration.config.permissions, context, operation["required_permission_groups"]
+    )
+    assert result.allowed is case["allowed"]
+    assert (result.error.reason if result.error else None) == case["reason"]
+
+
+def test_discovery_is_ordered_detached_and_stable(tmp_path):
+    expected = fixture_json("manifest.json")
+    raw = fixture_json("mail.json")
+    integration = load(tmp_path, raw)
+    manifest = integration.get_permission_manifest()
+    assert manifest == expected
+    manifest["controls"].clear()
+    manifest["actions"]["read"]["required_permission_groups"].clear()
+    assert integration.get_permission_manifest() == expected
+    raw["actions"] = dict(reversed(raw["actions"].items()))
+    assert json.dumps(load(tmp_path, raw).get_permission_manifest()) == json.dumps(
+        expected
+    )
+    assert Integration.load(FIXTURES / "legacy.json").get_permission_manifest() is None
+
+
+def test_display_order_labels_and_account_types_never_grant_access(tmp_path):
+    raw = fixture_json("mail.json")
+    control = raw["permissions"]["controls"][0]
+    control.pop("icon")
+    control["account_types"] = ["business"]
+    control["options"].reverse()
+    control["options"][0]["display_name"] = "Unlimited"
+    integration = load(tmp_path, raw)
+    entry = integration.get_permission_manifest()["controls"][0]
+    assert entry["icon"] == "generic"
+    assert entry["account_types"] == ["business"]
+    assert entry["options"][0]["display_name"] == "Unlimited"
+    context = ExecutionContext(
+        permissions=policy(["view"], ["manage", "send"], ["manage", "send"])
+    )
+    availability = integration.get_action_availability(context)
+    assert availability["read"].allowed
+    assert not availability["send"].allowed
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda c: c.update(account_types=["team", "team"]),
+        lambda c: c.update(account_types="team"),
+        lambda c: c["options"][0].update(account_types=["team"]),
+        lambda c: c["options"][1].update(description="javascript:alert(1)"),
+        lambda c: c["options"][1].update(groups=["read", "read"]),
+        lambda c: c["options"][1].update(groups=[]),
+        lambda c: c["options"].pop(),
+        lambda c: c.update(icon="../files"),
+        lambda c: c.update(options=None),
+        lambda c: c.update(url="https://example.test"),
+    ],
+)
+def test_invalid_control_metadata(change):
+    data = definitions()
+    change(data["controls"][0])
+    with pytest.raises((ValueError, TypeError)):
+        PermissionConfig.parse(data)
+
+
+def test_reject_inconsistent_account_types():
+    data = definitions()
+    control = data["controls"][0]
+    control["account_types"] = ["business"]
+    control["options"][1]["account_types"] = ["personal"]
+    with pytest.raises(ValueError, match="account_types"):
+        PermissionConfig.parse(data)
+
+
+@pytest.mark.parametrize("value", [None, [], "bad", float("nan")])
+def test_invalid_contract_sections(tmp_path, protected_config, value):
+    protected_config["actions"] = value
+    with pytest.raises(ConfigurationError):
+        load(tmp_path, protected_config)
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("resource", "http://example.test"),
+        ("resource", "https://example.test/../hidden"),
+        ("resource", "https://example.test:99999"),
+        ("scope", "read write"),
+        ("scope", "javascript:alert(1)"),
+        ("description", "https://example.test"),
+    ],
+)
+def test_invalid_provider_definition(field, value):
+    raw = definitions()
+    raw["scopes"]["read"][field] = value
+    with pytest.raises(ValueError):
+        PermissionConfig.parse(raw)
+
+
+def test_dynamic_requirement_cannot_span_resources():
+    raw = definitions()
+    raw["scopes"]["other"] = dict(raw["scopes"]["read"], resource="other")
+    raw["groups"]["edit"]["scope_options"] = [["other"]]
+    config = PermissionConfig.parse(raw)
+    with pytest.raises(ValueError, match="one resource"):
+        config.validate_requirements(["read", "edit"])
+    assert (
+        evaluate_permissions(config, policy(), ["read", "edit"]).error.reason
+        == "unclassified_operation"
+    )
+
+
+def test_controls_require_off_and_at_least_one_level():
+    raw = definitions()
+    control = raw["controls"][0]
+    control["options"] = control["options"][1:]
+    with pytest.raises(ValueError, match="requires off"):
+        PermissionConfig.parse(raw)
+    raw["controls"] = []
+    with pytest.raises(ValueError, match="non-empty list"):
+        PermissionConfig.parse(raw)

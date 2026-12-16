@@ -9,7 +9,8 @@
       "files_read": {
         "resource": "https://api.example.com",
         "scope": "files:read",
-        "display_name": "Read files"
+        "display_name": "Read files",
+        "description": "View names and contents without changing them."
       },
       "files_write": {
         "resource": "https://api.example.com",
@@ -39,6 +40,47 @@
           ]
         ]
       }
+    },
+    "controls": [
+      {
+        "id": "files",
+        "display_name": "Documents",
+        "icon": "files",
+        "description": "Choose access to your files.",
+        "account_types": [
+          "personal",
+          "team"
+        ],
+        "options": [
+          {
+            "id": "off",
+            "display_name": "Off",
+            "groups": []
+          },
+          {
+            "id": "basic",
+            "display_name": "Basic",
+            "description": "View files.",
+            "groups": [
+              "files.read"
+            ]
+          },
+          {
+            "id": "manage",
+            "display_name": "Manage",
+            "groups": [
+              "files.read",
+              "files.edit"
+            ],
+            "account_types": [
+              "team"
+            ]
+          }
+        ]
+      }
+    ],
+    "connected_account": {
+      "required_permission_groups": []
     }
   },
   "actions": {
@@ -107,6 +149,26 @@
         "required": [
           "message"
         ]
+      }
+    }
+  },
+  "auth": {
+    "type": "platform",
+    "provider": "Example Drive"
+  },
+  "polling_triggers": {
+    "changes": {
+      "description": "Find changed files.",
+      "display_name": "File changes",
+      "polling_interval": "5m",
+      "required_permission_groups": [
+        "files.read"
+      ],
+      "input_schema": {
+        "type": "object"
+      },
+      "output_schema": {
+        "type": "object"
       }
     }
   }

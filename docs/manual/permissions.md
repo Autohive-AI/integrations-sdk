@@ -1,7 +1,7 @@
 # Permission groups and selectable scopes
 
 This contract is available in the SDK development source. It does not enable
-platform selection, policy storage, consent, or Microsoft grant reduction.
+platform selection, policy storage, consent, or provider grant reduction.
 Deploy platform support and enforce a suitable minimum SDK version before
 publishing integrations that use it. No release version is selected here.
 Older SDKs can ignore new configuration fields, so metadata alone cannot secure
@@ -41,6 +41,16 @@ refresh access; these must be explained separately in its UI.
         "scope_options": [["files_write"]]
       }
     },
+    "controls": [{
+      "id": "files", "display_name": "Documents", "icon": "files",
+      "description": "Choose access to your files.",
+      "account_types": ["personal", "team"],
+      "options": [
+        {"id": "off", "display_name": "Off", "groups": []},
+        {"id": "basic", "display_name": "Basic", "groups": ["files.read"]},
+        {"id": "manage", "display_name": "Manage", "groups": ["files.read", "files.edit"], "account_types": ["team"]}
+      ]
+    }],
     "connected_account": {"required_permission_groups": []}
   }
 }
@@ -60,6 +70,40 @@ integration metadata, action descriptions, and input/output schemas. See the
 | `actions.<name>.display_name` | Optional action label; group helper falls back to the action name. |
 | `polling_triggers.<name>.required_permission_groups` | Same explicit AND list, required on every new-contract poll. |
 | `permissions.connected_account.required_permission_groups` | Explicit AND list required when registering a connected-account handler. |
+
+## Controls and levels
+
+Supply a non-empty ordered array in `permissions.controls`. Each control requires
+an integration-wide unique ID, a display name and ordered options. Each option
+requires an ID unique within its control, a display name and an explicit list of
+groups. Reserve `off` for the one option with no groups. It must always
+be available. Include at least one other option. Never infer a selection from
+the first option, the label, a rank or a wider provider token. Start new
+optional controls at Off. Each group must appear in exactly one control but
+can occur in several levels. Two levels cannot have the same set of groups.
+
+Controls and options accept optional `account_types` lists of unique provider
+account type IDs such as personal and team. Omission means all account types for a
+control or inheritance for a level. An explicit list must be non-empty and
+cannot expand a restricted control. Off inherits the control. The platform
+must check applicability against the verified account before accepting a
+selection. Runtime checks use effective policy and usable scopes independently
+of presentation fields.
+
+Use stable case-sensitive ASCII IDs starting with a letter or digit. Subsequent
+characters may also include dots, underscores and hyphens. Labels and optional
+descriptions on scopes, groups, controls and levels are plain printable text.
+Render them as text. Do not include links or markup. Use scope descriptions to
+explain the exact provider access. Use only local control icon keys from
+`PERMISSION_ICONS` (generic, files, email, send, calendar, contacts, tasks).
+Unknown keys fail validation. Missing icons and unavailable client assets use
+generic. Keep integration branding separate.
+
+Use one exact provider scope token per ID. Use a canonical HTTPS resource
+with lowercase host or an opaque resource ID. Treat both values as data.
+The platform must approve the provider, resource and scope combination.
+Every alternative for a group and every group required by one operation must
+use the same resource. Separate operations may target different resources.
 
 Duplicate JSON keys in new-contract configurations, unknown fields inside
 permission definitions, duplicate resource/scope pairs,
@@ -102,7 +146,7 @@ policy version. The SDK does not check that version against stored policy; the
 platform must reject stale dispatches. All scopes here are local IDs.
 `granted_scopes` means access the platform has verified as usable for this call.
 It is not a provider grant inventory or evidence that unwanted grants were removed.
-Multi-resource operations require resource-specific verification and tokens.
+Version 1 rejects multi-resource operations.
 
 The shared evaluator requires every operation group to be in `allowed_groups`.
 For each group, one complete option must be in
@@ -117,6 +161,17 @@ and requests. Missing policy, unknown groups, and unclassified runtime operation
 fail closed. Legacy configurations retain their previous execution behavior.
 
 ## Discovery and UI helpers
+
+Call `Integration.load(path).get_permission_manifest()` without importing handlers.
+Legacy discovery returns `None`. Version 1 returns a fresh JSON object with sorted
+map keys, ordered arrays, scope and group maps, controls, action and polling
+maps and connected-account requirements. Null lookup means no declaration.
+An empty requirement list means a reviewed exception that still requires a
+policy. Missing optional descriptions become empty strings. Empty account type
+arrays indicate inheritance in discovery output. This normalized view excludes
+credentials, auth settings and schemas. It is not a replacement config file.
+See the [shared fixtures](../../tests/fixtures/permissions/) for exact output.
+
 
 ```python
 # Immutable group views include scope definitions AND their dependent actions.
@@ -156,8 +211,7 @@ A dynamic discovery action may declare an empty static requirement list. Its
 trusted executor must obtain each operation's requirements from the server-owned
 catalogue and call the evaluator on every execution. Never accept requirements
 from an agent. `evaluate_permissions(config, policy, None)` reports an unclassified
-operation. There is no general execution tool, authenticated HTTP fallback,
-`context.microsoft`, or Microsoft grant-management credential in this feature.
+operation.
 
 ## Errors and wire compatibility
 
@@ -190,22 +244,8 @@ The platform owns selection UI, policy storage, authoritative dispatch checks,
 current-version checks, account binding, consent, and provider grant management.
 Group definitions expose dependencies; they do not implement these workflows.
 
-For Microsoft, compute a least-privileged supported plan across every workspace
-and connection record sharing the account/grant. Keep a scope only while that
-plan needs it. Apply workspace restrictions immediately. If no workspace needs a
-scope, create a durable Microsoft reduction job in the same transaction. Removal
-is mandatory and remains pending until verified. Failed or cancelled removal is
-not completion. Account for overlapping/organisation-wide grants, replan concurrent
-changes, retire affected credentials, and verify retained access. A fresh token
-with fewer scopes does not prove that a broader grant was removed.
-
-Before a Microsoft removal step, the platform shows:
-
-> None of your workspaces need to edit Microsoft files anymore. We'll take you to Microsoft to remove that permission.
-
-If disconnecting and connecting again is required:
-
-> Microsoft needs you to disconnect Autohive and connect again. We'll guide you through this so you can keep the access your workspaces still need.
+A local reduction does not remove a provider grant. A narrower token does
+not prove removal. Review all consumers before changing shared grants.
 
 SDK permission checks do not sandbox trusted Python. Existing handlers can read
 credentials and use `context.fetch()`. These checks cannot prove that a handler

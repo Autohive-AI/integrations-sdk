@@ -23,3 +23,9 @@ sample-local `pytest.ini` is for standalone use. Remove it when copying into an
 integrations monorepo. This is a contract example, not a complete publishable
 integration package. See [the author guide](../../docs/manual/permissions.md)
 for runtime, error, migration, and platform requirements.
+
+The Documents control offers Off and Basic. Team accounts also support
+Manage. These choices describe the UI. The trusted runtime supplies the
+effective policy. The changes poll requires file read access. The local
+account lookup uses no data scopes but still requires a policy.
+Use integration.get_permission_manifest() to inspect all declarations.

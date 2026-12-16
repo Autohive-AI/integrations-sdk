@@ -49,7 +49,7 @@ from jsonschema import validate, Draft7Validator, RefResolver
 # Local Imports
 from autohive_integrations_sdk import __version__
 from autohive_integrations_sdk.permissions import (
-    PermissionContext, PermissionConfig, PermissionDeniedError,
+    _identifier, _label, PermissionContext, PermissionConfig, PermissionDeniedError,
     PermissionAvailability, PermissionAction, PermissionGroupActions, evaluate_permissions,
 )
 from autohive_integrations_sdk.files import (
@@ -321,6 +321,7 @@ class PollingTrigger(SchemaDefinition):
     """Definition of a polling trigger"""
     polling_interval: timedelta = field(default_factory=timedelta)
     required_permission_groups: Optional[tuple[str, ...]] = None
+    display_name: Optional[str] = None
 
 @dataclass
 class IntegrationConfig:
@@ -737,13 +738,15 @@ class Integration:
             if "scopes" in config.auth:
                 raise ConfigurationError("permissions cannot be combined with auth.scopes")
             try:
-                for action in config.actions.values():
-                    if action.display_name is not None and (
-                        not isinstance(action.display_name, str) or not action.display_name.strip()
-                    ):
-                        raise ConfigurationError("Action display_name must be a non-empty string")
-                for operation in (*config.actions.values(), *config.polling_triggers.values()):
-                    operation.required_permission_groups = config.permissions.validate_requirements(operation.required_permission_groups)
+                for operations in (config.actions, config.polling_triggers):
+                    for name, operation in operations.items():
+                        _identifier(name, "operation name")
+                        _label(operation.description, f"{name}.description")
+                        if operation.display_name is not None:
+                            _label(operation.display_name, f"{name}.display_name")
+                        operation.required_permission_groups = config.permissions.validate_requirements(
+                            operation.required_permission_groups
+                        )
             except (ValueError, TypeError) as error:
                 raise ConfigurationError(str(error)) from error
         self._action_handlers: Dict[str, Type[ActionHandler]] = {}
@@ -780,6 +783,11 @@ class Integration:
             raise ConfigurationError(f"Configuration file not found: {config_path}")
 
         duplicate_keys = []
+        constants = []
+
+        def non_json_constant(value):
+            constants.append(value)
+            return float(value)
 
         def config_object(pairs):
             result = {}
@@ -790,13 +798,27 @@ class Integration:
             return result
 
         try:
-            with open(config_path, 'r') as f:
-                config_data = json.load(f, object_pairs_hook=config_object)
-        except json.JSONDecodeError as e:
-            raise ConfigurationError(f"Invalid JSON configuration: {e}")
-        
+            with open(config_path, 'r', encoding='utf-8') as f:
+                config_data = json.load(f, object_pairs_hook=config_object, parse_constant=non_json_constant)
+        except (json.JSONDecodeError, UnicodeDecodeError) as e:
+            raise ConfigurationError(f"Invalid JSON configuration: {e}") from e
+
+        if not isinstance(config_data, dict):
+            raise ConfigurationError("Configuration must be a JSON object")
         permissions = None
         if "permissions" in config_data:
+            if constants:
+                raise ConfigurationError("Invalid JSON constant in permission configuration")
+            if not isinstance(config_data.get("auth", {}), dict):
+                raise ConfigurationError("auth must be an object")
+            for section in ("actions", "polling_triggers"):
+                operations = config_data.get(section, {})
+                if not isinstance(operations, dict):
+                    raise ConfigurationError(f"{section} must be an object")
+                for name, operation in operations.items():
+                    if not isinstance(operation, dict) or operation.get("display_name", "") is None:
+                        raise ConfigurationError(f"Invalid {section}.{name} or display_name")
+
             if duplicate_keys:
                 raise ConfigurationError("Duplicate JSON keys in permission-contract configuration")
             try:
@@ -804,19 +826,22 @@ class Integration:
             except (ValueError, TypeError) as error:
                 raise ConfigurationError(str(error)) from error
 
-        # Parse configuration sections
-        actions = cls._parse_actions(config_data.get("actions", {}))
-        polling_triggers = cls._parse_polling_triggers(config_data.get("polling_triggers", {}))
+        try:
+            # Parse configuration sections
+            actions = cls._parse_actions(config_data.get("actions", {}))
+            polling_triggers = cls._parse_polling_triggers(config_data.get("polling_triggers", {}))
 
-        config = IntegrationConfig(
-            name=config_data["name"],
-            version=config_data["version"],
-            description=config_data["description"],
-            auth=config_data.get("auth", {}),
-            actions=actions,
-            polling_triggers=polling_triggers,
-            permissions=permissions,
-        )
+            config = IntegrationConfig(
+                name=config_data["name"],
+                version=config_data["version"],
+                description=config_data["description"],
+                auth=config_data.get("auth", {}),
+                actions=actions,
+                polling_triggers=polling_triggers,
+                permissions=permissions,
+            )
+        except (KeyError, IndexError, TypeError, ValueError, OverflowError, AttributeError) as error:
+            raise ConfigurationError(f"Invalid integration configuration: {error}") from error
 
         return cls(config)
 
@@ -866,7 +891,8 @@ class Integration:
                 polling_interval=interval,
                 input_schema=data["input_schema"],
                 output_schema=data["output_schema"],
-                required_permission_groups=data.get("required_permission_groups")
+                required_permission_groups=data.get("required_permission_groups"),
+                display_name=data.get("display_name"),
             )
 
         return triggers
@@ -973,6 +999,46 @@ class Integration:
             name: evaluate_permissions(self.config.permissions, getattr(context, "permissions", None), action.required_permission_groups)
             for name, action in self.config.actions.items()
         }
+
+    def get_permission_manifest(self) -> Optional[Dict[str, Any]]:
+        """Return detached JSON data for static discovery, or None for legacy packages.
+
+        Maps use sorted IDs. Lists retain author order. A null connected_account
+        means no lookup is declared. No registration or execution is required.
+        """
+        config = self.config.permissions
+        if config is None:
+            return None
+
+        def definitions(items):
+            result = {}
+            for key, item in items.items():
+                fields = asdict(item)
+                del fields["id"]
+                result[key] = fields
+            return result
+
+        def operations(items):
+            return {
+                key: {
+                    "display_name": item.display_name or key,
+                    "description": item.description,
+                    "required_permission_groups": item.required_permission_groups,
+                }
+                for key, item in items.items()
+            }
+
+        account = config.connected_account_required_groups
+        manifest = {
+            "version": config.version,
+            "scopes": definitions(config.scopes),
+            "groups": definitions(config.groups),
+            "controls": [asdict(control) for control in config.controls],
+            "actions": operations(self.config.actions),
+            "polling_triggers": operations(self.config.polling_triggers),
+            "connected_account": None if account is None else {"required_permission_groups": account},
+        }
+        return json.loads(json.dumps(manifest, sort_keys=True))
 
     def get_permission_groups(self) -> tuple[PermissionGroupActions, ...]:
         """Return selectable groups WITH action and scope dependencies for a UI.

@@ -1,0 +1,148 @@
+{
+  "actions": {
+    "forward": {
+      "description": "Example operation",
+      "display_name": "forward",
+      "required_permission_groups": [
+        "view",
+        "send"
+      ]
+    },
+    "read": {
+      "description": "Example operation",
+      "display_name": "read",
+      "required_permission_groups": [
+        "view"
+      ]
+    },
+    "send": {
+      "description": "Example operation",
+      "display_name": "send",
+      "required_permission_groups": [
+        "send"
+      ]
+    },
+    "status": {
+      "description": "Example operation",
+      "display_name": "status",
+      "required_permission_groups": []
+    }
+  },
+  "connected_account": {
+    "required_permission_groups": [
+      "view"
+    ]
+  },
+  "controls": [
+    {
+      "account_types": [],
+      "description": "",
+      "display_name": "View",
+      "icon": "email",
+      "id": "view",
+      "options": [
+        {
+          "account_types": [],
+          "description": "",
+          "display_name": "Off",
+          "groups": [],
+          "id": "off"
+        },
+        {
+          "account_types": [],
+          "description": "",
+          "display_name": "On",
+          "groups": [
+            "view"
+          ],
+          "id": "on"
+        }
+      ]
+    },
+    {
+      "account_types": [],
+      "description": "",
+      "display_name": "Send",
+      "icon": "send",
+      "id": "send",
+      "options": [
+        {
+          "account_types": [],
+          "description": "",
+          "display_name": "Off",
+          "groups": [],
+          "id": "off"
+        },
+        {
+          "account_types": [],
+          "description": "",
+          "display_name": "On",
+          "groups": [
+            "send"
+          ],
+          "id": "on"
+        }
+      ]
+    }
+  ],
+  "groups": {
+    "send": {
+      "description": "",
+      "display_name": "Send",
+      "scope_options": [
+        [
+          "send"
+        ]
+      ]
+    },
+    "view": {
+      "description": "",
+      "display_name": "View",
+      "scope_options": [
+        [
+          "headers",
+          "body"
+        ],
+        [
+          "manage"
+        ]
+      ]
+    }
+  },
+  "polling_triggers": {
+    "inbox": {
+      "description": "Example operation",
+      "display_name": "inbox",
+      "required_permission_groups": [
+        "view"
+      ]
+    }
+  },
+  "scopes": {
+    "body": {
+      "description": "",
+      "display_name": "Body",
+      "resource": "https://mail.example.test",
+      "scope": "messages.body"
+    },
+    "headers": {
+      "description": "",
+      "display_name": "Headers",
+      "resource": "https://mail.example.test",
+      "scope": "messages.headers"
+    },
+    "manage": {
+      "description": "",
+      "display_name": "Manage",
+      "resource": "https://mail.example.test",
+      "scope": "messages.manage"
+    },
+    "send": {
+      "description": "",
+      "display_name": "Send",
+      "resource": "https://mail.example.test",
+      "scope": "messages.send"
+    }
+  },
+  "version": 1
+}

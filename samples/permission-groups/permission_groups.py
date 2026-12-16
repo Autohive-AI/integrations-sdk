@@ -2,7 +2,14 @@
 
 from pathlib import Path
 
-from autohive_integrations_sdk import ActionHandler, ActionResult, Integration
+from autohive_integrations_sdk import (
+    ActionHandler,
+    ActionResult,
+    ConnectedAccountHandler,
+    ConnectedAccountInfo,
+    Integration,
+    PollingTriggerHandler,
+)
 
 integration = Integration.load(Path(__file__).with_name("config.json"))
 
@@ -23,3 +30,16 @@ class UpdateFile(ActionHandler):
 class CopyFile(ActionHandler):
     async def execute(self, inputs, context):
         return ActionResult({"message": "File copied"})
+
+
+@integration.polling_trigger("changes")
+class Changes(PollingTriggerHandler):
+    async def poll(self, inputs, last_poll_ts, context):
+        return [{"id": "1", "data": {"name": "Example document"}}]
+
+
+@integration.connected_account()
+class Account(ConnectedAccountHandler):
+    async def get_account_info(self, context):
+        # Local identity only. No provider data access.
+        return ConnectedAccountInfo(username="Example user")

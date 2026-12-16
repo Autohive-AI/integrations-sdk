@@ -1,0 +1,10 @@
+{
+  "name": "Example Mail",
+  "version": "1.0.0",
+  "description": "Offline mail.",
+  "auth": {
+    "scopes": [
+      "messages.read"
+    ]
+  }
+}

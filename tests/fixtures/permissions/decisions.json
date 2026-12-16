@@ -1,0 +1,161 @@
+[
+  {
+    "config": "sample",
+    "section": "actions",
+    "operation": "list_files",
+    "allowed_groups": [
+      "files.read"
+    ],
+    "allowed_scopes": [
+      "files_write"
+    ],
+    "granted_scopes": [
+      "files_write"
+    ],
+    "allowed": true,
+    "reason": null
+  },
+  {
+    "config": "sample",
+    "section": "actions",
+    "operation": "update_file",
+    "allowed_groups": [
+      "files.read"
+    ],
+    "allowed_scopes": [
+      "files_write"
+    ],
+    "granted_scopes": [
+      "files_write"
+    ],
+    "allowed": false,
+    "reason": "group_disabled"
+  },
+  {
+    "config": "mail",
+    "section": "actions",
+    "operation": "read",
+    "allowed_groups": [
+      "view"
+    ],
+    "allowed_scopes": [
+      "headers",
+      "body"
+    ],
+    "granted_scopes": [
+      "headers",
+      "body"
+    ],
+    "allowed": true,
+    "reason": null
+  },
+  {
+    "config": "mail",
+    "section": "actions",
+    "operation": "read",
+    "allowed_groups": [
+      "view"
+    ],
+    "allowed_scopes": [
+      "headers",
+      "body"
+    ],
+    "granted_scopes": [
+      "manage"
+    ],
+    "allowed": false,
+    "reason": "provider_access_missing"
+  },
+  {
+    "config": "mail",
+    "section": "actions",
+    "operation": "read",
+    "allowed_groups": [
+      "view"
+    ],
+    "allowed_scopes": [
+      "headers"
+    ],
+    "granted_scopes": [
+      "body",
+      "headers"
+    ],
+    "allowed": false,
+    "reason": "scope_disabled"
+  },
+  {
+    "config": "mail",
+    "section": "actions",
+    "operation": "forward",
+    "allowed_groups": [
+      "view"
+    ],
+    "allowed_scopes": [
+      "manage",
+      "send"
+    ],
+    "granted_scopes": [
+      "manage",
+      "send"
+    ],
+    "allowed": false,
+    "reason": "group_disabled"
+  },
+  {
+    "config": "mail",
+    "section": "actions",
+    "operation": "forward",
+    "allowed_groups": [
+      "view",
+      "send"
+    ],
+    "allowed_scopes": [
+      "manage",
+      "send"
+    ],
+    "granted_scopes": [
+      "manage",
+      "send"
+    ],
+    "allowed": true,
+    "reason": null
+  },
+  {
+    "config": "mail",
+    "section": "polling_triggers",
+    "operation": "inbox",
+    "allowed_groups": [
+      "view"
+    ],
+    "allowed_scopes": [
+      "manage"
+    ],
+    "granted_scopes": [],
+    "allowed": false,
+    "reason": "provider_access_missing"
+  },
+  {
+    "config": "mail",
+    "section": "connected_account",
+    "operation": null,
+    "allowed_groups": [],
+    "allowed_scopes": [
+      "manage"
+    ],
+    "granted_scopes": [
+      "manage"
+    ],
+    "allowed": false,
+    "reason": "group_disabled"
+  },
+  {
+    "config": "mail",
+    "section": "actions",
+    "operation": "status",
+    "allowed_groups": [],
+    "allowed_scopes": [],
+    "granted_scopes": [],
+    "allowed": true,
+    "reason": null
+  }
+]

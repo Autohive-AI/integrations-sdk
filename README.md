@@ -16,7 +16,7 @@ Start with the **[Building Your First Integration](docs/manual/building_your_fir
 
 The integration guides, samples, and skills target released **SDK 2.1.0**, using `autohive-integrations-sdk~=2.1.0` (`>=2.1.0, <2.2.0`). They cover `FetchResponse`, the platform auth envelope, and response headers on `HTTPError` and `RateLimitError`.
 
-This checkout tracks SDK 3.x development (`3.0.0.dev0`); installing it with `pip install -e .` does not test an integration against released 2.1.0. Use a separate virtual environment with the released package or `hiveup test` for that check. The generated API reference follows this checkout's development source; use the [maintained 2.1.0 reference](https://github.com/Autohive-AI/integrations-sdk/tree/release/2.1.0/docs/apidocs) for released SDK 2.1.0. The tutorial labels development-only behavior separately.
+This branch contains **SDK 3.0.0rc1**, a prerelease for testing. Its [API reference](docs/apidocs/) documents SDK 3; the [SDK 2.1.0 API reference](https://github.com/Autohive-AI/integrations-sdk/tree/release/2.1.0/docs/apidocs) is available separately.
 
 ## Documentation
 

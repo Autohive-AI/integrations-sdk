@@ -1,6 +1,10 @@
 # Release Notes
 
-## 3.0.0
+## 3.0.0rc1
+
+First release candidate for SDK 3.0.0. This is a prerelease for testing before
+the stable release. Install it explicitly with
+`pip install autohive-integrations-sdk==3.0.0rc1`.
 
 ### New Feature: files
 

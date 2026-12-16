@@ -55,3 +55,17 @@ async def test_edit_workspace_selects_one_complete_scope_option():
         assert (
             await integration.execute_action(name, {}, context)
         ).type == ResultType.ACTION
+
+
+@pytest.mark.asyncio
+async def test_sample_poll_and_local_identity():
+    context = ExecutionContext(
+        permissions=PermissionContext(
+            ["files.read"], ["files_read"], ["files_read"], "1"
+        )
+    )
+    assert await integration.execute_polling_trigger("changes", {}, None, context)
+    context.permissions = PermissionContext([], [], [], "2")
+    assert (
+        await integration.get_connected_account(context)
+    ).type == ResultType.CONNECTED_ACCOUNT

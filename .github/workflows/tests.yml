@@ -32,6 +32,9 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[test]"
 
+      - name: Test the permission sample with the development SDK
+        run: python -m pytest -c samples/permission-groups/pytest.ini samples/permission-groups/tests/ -m unit -v
+
       - name: Get commit info
         id: commit-info
         run: |
@@ -168,5 +171,7 @@ jobs:
       - name: Run offline sample tests
         run: |
           for sample in samples/*/; do
+            # Only the development SDK has the permission API.
+            if [ "$sample" = "samples/permission-groups/" ]; then continue; fi
             python -m pytest -c "$sample/pytest.ini" "$sample/tests/" -m unit -v || exit 1
           done

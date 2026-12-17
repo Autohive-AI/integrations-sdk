@@ -126,7 +126,9 @@ requirements for account lookup.
 ## Read the configuration
 
 Use `Integration.load(path).config` to inspect declarations without importing
-handlers. Legacy packages have `config.permissions is None`.
+handlers. The SDK imports the permission module only when the configuration
+declares `permissions`. Legacy packages have `config.permissions is None`.
+For direct access to the types, use `from autohive_integrations_sdk.permissions import PermissionConfig`.
 
 ```python
 config = Integration.load("config.json").config

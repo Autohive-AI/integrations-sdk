@@ -38,7 +38,7 @@ import os
 import re
 import sys
 from pathlib import Path
-from typing import Dict, Any, List, Optional, Union, Type, TypeVar, Generic, ClassVar, Collection
+from typing import TYPE_CHECKING, Dict, Any, List, Optional, Union, Type, TypeVar, Generic, ClassVar, Collection
 from urllib.parse import urlencode
 
 # Third-Party Imports
@@ -48,12 +48,12 @@ from jsonschema import validate, Draft7Validator, RefResolver
 
 # Local Imports
 from autohive_integrations_sdk import __version__
-from autohive_integrations_sdk.permissions import (
-    _identifier, _label, PermissionConfig,
-)
 from autohive_integrations_sdk.files import (
     SCHEMA_STORE, FileTransferError, convert_file_inputs, convert_file_outputs,
 )
+
+if TYPE_CHECKING:
+    from autohive_integrations_sdk.permissions import PermissionConfig
 
 
 def _schema_validator(schema: Dict[str, Any]) -> Draft7Validator:
@@ -320,7 +320,7 @@ class IntegrationConfig:
     auth: Dict[str, Any]
     actions: Dict[str, Action]
     polling_triggers: Dict[str, PollingTrigger]
-    permissions: Optional[PermissionConfig] = None
+    permissions: "PermissionConfig | None" = None
 
 # ---- Base Handler Classes ----
 class ActionHandler(ABC):
@@ -717,15 +717,7 @@ class Integration:
             if "scopes" in config.auth:
                 raise ConfigurationError("permissions cannot be combined with auth.scopes")
             try:
-                for operations in (config.actions, config.polling_triggers):
-                    for name, operation in operations.items():
-                        _identifier(name, "operation name")
-                        _label(operation.description, f"{name}.description")
-                        if operation.display_name is not None:
-                            _label(operation.display_name, f"{name}.display_name")
-                        operation.required_permission_groups = config.permissions.validate_requirements(
-                            operation.required_permission_groups
-                        )
+                config.permissions.validate_operations(config.actions, config.polling_triggers)
             except (ValueError, TypeError) as error:
                 raise ConfigurationError(str(error)) from error
         self._action_handlers: Dict[str, Type[ActionHandler]] = {}
@@ -786,6 +778,8 @@ class Integration:
             raise ConfigurationError("Configuration must be a JSON object")
         permissions = None
         if "permissions" in config_data:
+            from autohive_integrations_sdk.permissions import PermissionConfig
+
             if constants:
                 raise ConfigurationError("Invalid JSON constant in permission configuration")
             if not isinstance(config_data.get("auth", {}), dict):

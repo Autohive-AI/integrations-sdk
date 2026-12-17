@@ -1,6 +1,8 @@
 """Focused permission configuration and compatibility tests. No live API calls."""
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -12,10 +14,10 @@ from autohive_integrations_sdk import (
     ConnectedAccountHandler,
     ConnectedAccountInfo,
     Integration,
-    PermissionConfig,
     PollingTriggerHandler,
     ResultType,
 )
+from autohive_integrations_sdk.permissions import PermissionConfig
 
 
 def definitions():
@@ -273,6 +275,28 @@ def test_invalid_shared_variants(tmp_path, case):
 def test_invalid_raw_fixtures(name):
     with pytest.raises(ConfigurationError):
         Integration.load(FIXTURES / name)
+
+
+def test_permissions_imported_only_when_declared():
+    # This test module already imports PermissionConfig, so use a fresh interpreter.
+    script = """
+import sys
+from pathlib import Path
+from autohive_integrations_sdk import Integration
+
+fixtures = Path(sys.argv[1])
+module = "autohive_integrations_sdk.permissions"
+assert module not in sys.modules
+Integration.load(fixtures / "legacy.json")
+assert module not in sys.modules
+config = Integration.load(fixtures / "mail.json").config
+assert isinstance(config.permissions, sys.modules[module].PermissionConfig)
+"""
+    subprocess.run(
+        [sys.executable, "-c", script, str(FIXTURES.resolve())],
+        cwd=Path(__file__).resolve().parents[1] / "src",
+        check=True,
+    )
 
 
 def test_legacy_config_retains_auth_scopes():

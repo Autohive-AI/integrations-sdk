@@ -311,6 +311,18 @@ class PermissionConfig:
             )
         return config
 
+    def validate_operations(self, actions, polling_triggers) -> None:
+        """Validate action and trigger labels and normalize their group requirements."""
+        for operations in (actions, polling_triggers):
+            for name, operation in operations.items():
+                _identifier(name, "operation name")
+                _label(operation.description, f"{name}.description")
+                if operation.display_name is not None:
+                    _label(operation.display_name, f"{name}.display_name")
+                operation.required_permission_groups = self.validate_requirements(
+                    operation.required_permission_groups
+                )
+
     def validate_requirements(self, value: Any) -> tuple[str, ...]:
         """Return immutable AND requirements, rejecting missing or unknown IDs."""
         groups = _ids(value, "required_permission_groups")

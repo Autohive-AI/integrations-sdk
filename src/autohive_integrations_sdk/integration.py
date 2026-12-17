@@ -424,7 +424,7 @@ class ExecutionContext:
     """
     def __init__(
         self,
-        auth: Dict[str, Any] = {}, 
+        auth: Dict[str, Any] = {},
         request_config: Optional[Dict[str, Any]] = None,
         metadata: Optional[Dict[str, Any]] = None,
         logger: Optional[logging.Logger] = None,

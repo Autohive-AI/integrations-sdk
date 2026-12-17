@@ -4,7 +4,7 @@ This contract is available in the SDK development source. It does not enable
 platform selection, policy storage, consent, or provider grant reduction.
 Deploy platform support and enforce a suitable minimum SDK version before
 publishing integrations that use it. No release version is selected here.
-The SDK validates declarations and exports the manifest. Direct SDK calls
+The SDK validates declarations when loading the configuration. Direct SDK calls
 do not check workspace policy or provider grants. The platform must authorize
 each operation before it invokes the integration.
 
@@ -123,40 +123,34 @@ Optional account enrichment must not force every workspace to enable data access
 Use identity claims with empty requirements where suitable, or declare the actual
 requirements for account lookup.
 
-## Discovery and UI helpers
+## Read the configuration
 
-Call `Integration.load(path).get_permission_manifest()` without importing handlers.
-Legacy discovery returns `None`. Version 1 returns a fresh JSON object with sorted
-map keys, ordered arrays, scope and group maps, controls, action and polling
-maps and connected-account requirements. Null lookup means no declaration.
-An empty requirement list means a reviewed exception that still requires a
-policy. Missing optional descriptions become empty strings. Empty account type
-arrays indicate inheritance in discovery output. This normalized view excludes
-credentials, auth settings and schemas. It is not a replacement config file.
-See the [shared fixtures](../../tests/fixtures/permissions/) for exact output.
-
+Use `Integration.load(path).config` to inspect declarations without importing
+handlers. Legacy packages have `config.permissions is None`.
 
 ```python
-# Immutable group views include scope definitions AND their dependent actions.
-groups = integration.get_permission_groups()
-for group in groups:
-    print(group.id, group.display_name, group.scope_options)
-    for scope in group.scopes:
-        print(scope.id, scope.display_name, scope.resource, scope.scope)
-    for action in group.actions:
-        print(action.name, action.display_name, action.required_permission_groups)
+config = Integration.load("config.json").config
+if config.permissions is not None:
+    for name, action in config.actions.items():
+        print(name, action.required_permission_groups)
+    for group in config.permissions.groups.values():
+        print(group.display_name, group.scope_options)
 ```
 
-An action appears in each required group. Keep its full list of requirements
-when displaying it. Operations with empty requirements remain in the manifest.
-Legacy integrations return an empty group tuple.
+Read polling requirements from `config.polling_triggers` and account requirements
+from `config.permissions.connected_account_required_groups`. For account lookup,
+`None` means no declaration. An empty tuple means the author declared no required
+groups.
+
+At publication, the platform must validate the packaged `config.json` and store
+the permission definitions and operation requirements for that integration version.
 
 ## Platform enforcement
 
 Use one platform evaluator for action availability and dispatch. During discovery,
 mark blocked actions as unavailable and return safe reasons. Before dispatch,
 check the current caller, workspace, selected account, integration version,
-manifest and policy again. Repeat the check for each account and on resume.
+operation requirements and policy again. Repeat the check for each account and on resume.
 Apply the same rules to polling and connected-account lookup.
 
 For each required group, verify that the workspace enabled it. At least one
@@ -172,6 +166,6 @@ does not revoke a provider grant. A narrower token does not prove removal.
 Handlers can use credentials directly. Review their provider calls against the
 declared requirements.
 
-To migrate, classify every operation, remove `auth.scopes` and test the exported
-manifest. Keep publication disabled until the platform enforces the contract
+To migrate, classify every operation, remove `auth.scopes` and test the parsed
+configuration. Keep publication disabled until the platform enforces the contract
 and checks SDK compatibility.

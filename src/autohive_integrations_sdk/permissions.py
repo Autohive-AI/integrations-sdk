@@ -323,29 +323,3 @@ class PermissionConfig:
     def group_resource(self, group: str) -> str:
         """Return the single resource shared by all alternatives for a group."""
         return self.scopes[self.groups[group].scope_options[0][0]].resource
-
-
-@dataclass(frozen=True)
-class PermissionAction:
-    """An action in a group. Every listed required group remains mandatory."""
-
-    name: str
-    display_name: str
-    description: str
-    required_permission_groups: tuple[str, ...]
-
-
-@dataclass(frozen=True)
-class PermissionGroupActions:
-    """UI/dependency view of a group, its scope definitions, and its actions.
-
-    An action can occur in multiple groups. This is not an OR authorization
-    list: retain its complete required_permission_groups in the selection UI.
-    """
-
-    id: str
-    display_name: str
-    description: str
-    scope_options: tuple[tuple[str, ...], ...]
-    scopes: tuple[PermissionScope, ...]
-    actions: tuple[PermissionAction, ...]

@@ -1,4 +1,4 @@
-"""Focused permission manifest and compatibility tests. No live API calls."""
+"""Focused permission configuration and compatibility tests. No live API calls."""
 
 import json
 from pathlib import Path
@@ -147,18 +147,13 @@ def test_definitions_are_immutable_and_resource_specific():
     assert PermissionConfig.parse(raw).scopes["other-resource"].scope == "read"
 
 
-def test_grouped_actions_keep_all_requirements(tmp_path, protected_config):
-    integration = load(tmp_path, protected_config)
-    groups = integration.get_permission_groups()
-    assert [g.display_name for g in groups] == ["Read files", "Edit files"]
-    for group in groups:
-        assert group.actions[0].required_permission_groups == ("read", "edit")
-        assert group.actions[0].display_name == "Copy and edit"
-        assert group.actions[0].name == "test_action"
-        assert {scope.id for scope in group.scopes} == {
-            s for option in group.scope_options for s in option
-        }
-    assert groups[0].scope_options == (("read", "extra"), ("write",))
+def test_config_retains_action_and_poll_requirements(tmp_path, protected_config):
+    config = load(tmp_path, protected_config).config
+    action = config.actions["test_action"]
+    assert action.display_name == "Copy and edit"
+    assert action.required_permission_groups == ("read", "edit")
+    assert config.polling_triggers["test_trigger"].required_permission_groups == ("edit",)
+    assert config.permissions.groups["read"].scope_options == (("read", "extra"), ("write",))
 
 
 @pytest.mark.asyncio
@@ -205,7 +200,7 @@ async def test_action_execution_uses_standard_context(
     if not use_permissions:
         protected_config.pop("permissions")
     integration = load(tmp_path, protected_config)
-    assert bool(integration.get_permission_groups()) == use_permissions
+    assert (integration.config.permissions is not None) == use_permissions
 
     @integration.action("test_action")
     class Greeting(ActionHandler):
@@ -280,23 +275,13 @@ def test_invalid_raw_fixtures(name):
         Integration.load(FIXTURES / name)
 
 
-def test_discovery_is_ordered_detached_and_stable(tmp_path):
-    expected = fixture_json("manifest.json")
-    raw = fixture_json("mail.json")
-    integration = load(tmp_path, raw)
-    manifest = integration.get_permission_manifest()
-    assert manifest == expected
-    manifest["controls"].clear()
-    manifest["actions"]["read"]["required_permission_groups"].clear()
-    assert integration.get_permission_manifest() == expected
-    raw["actions"] = dict(reversed(raw["actions"].items()))
-    assert json.dumps(load(tmp_path, raw).get_permission_manifest()) == json.dumps(
-        expected
-    )
-    assert Integration.load(FIXTURES / "legacy.json").get_permission_manifest() is None
+def test_legacy_config_retains_auth_scopes():
+    config = Integration.load(FIXTURES / "legacy.json").config
+    assert config.permissions is None
+    assert config.auth["scopes"] == ["messages.read"]
 
 
-def test_manifest_preserves_control_order_labels_and_account_types(tmp_path):
+def test_config_preserves_control_order_labels_and_account_types(tmp_path):
     raw = fixture_json("mail.json")
     control = raw["permissions"]["controls"][0]
     control.pop("icon")
@@ -304,10 +289,10 @@ def test_manifest_preserves_control_order_labels_and_account_types(tmp_path):
     control["options"].reverse()
     control["options"][0]["display_name"] = "Unlimited"
     integration = load(tmp_path, raw)
-    entry = integration.get_permission_manifest()["controls"][0]
-    assert entry["icon"] == "generic"
-    assert entry["account_types"] == ["business"]
-    assert entry["options"][0]["display_name"] == "Unlimited"
+    entry = integration.config.permissions.controls[0]
+    assert entry.icon == "generic"
+    assert entry.account_types == ("business",)
+    assert entry.options[0].display_name == "Unlimited"
 
 
 @pytest.mark.parametrize(

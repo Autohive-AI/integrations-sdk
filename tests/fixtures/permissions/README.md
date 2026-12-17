@@ -1,7 +1,7 @@
 # Shared v1 contract vectors
 
-Load mail.json and compare the JSON discovery result with manifest.json.
-Load legacy.json and expect null discovery. The second valid provider is
+Load mail.json as a valid version 1 configuration.
+Load legacy.json and expect config.permissions to be None. The second valid provider is
 [Example Drive](../../../samples/permission-groups/config.json).
 
 Reject duplicate.json and malformed.txt directly from raw bytes. For each

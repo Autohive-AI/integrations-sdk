@@ -12,5 +12,5 @@ from autohive_integrations_sdk.files import File, FILE_SCHEMA_ID
 # Public provider-neutral permission contract.
 from autohive_integrations_sdk.permissions import (
     PERMISSION_ICONS, PermissionControl, PermissionOption,
-    PermissionScope, PermissionGroup, PermissionConfig, PermissionAction, PermissionGroupActions,
+    PermissionScope, PermissionGroup, PermissionConfig,
 )

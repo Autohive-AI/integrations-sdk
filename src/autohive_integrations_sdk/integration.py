@@ -28,7 +28,7 @@ Typical usage::
 # Standard Library Imports
 from abc import ABC, abstractmethod
 import asyncio
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, field
 from datetime import timedelta
 from enum import Enum
 import json
@@ -49,7 +49,7 @@ from jsonschema import validate, Draft7Validator, RefResolver
 # Local Imports
 from autohive_integrations_sdk import __version__
 from autohive_integrations_sdk.permissions import (
-    _identifier, _label, PermissionConfig, PermissionAction, PermissionGroupActions,
+    _identifier, _label, PermissionConfig,
 )
 from autohive_integrations_sdk.files import (
     SCHEMA_STORE, FileTransferError, convert_file_inputs, convert_file_outputs,
@@ -953,72 +953,6 @@ class Integration:
             self._connected_account_handler = handler_class
             return handler_class
         return decorator
-
-    def get_permission_manifest(self) -> Optional[Dict[str, Any]]:
-        """Return detached JSON data for static discovery, or None for legacy packages.
-
-        Maps use sorted IDs. Lists retain author order. A null connected_account
-        means no lookup is declared. No registration or execution is required.
-        """
-        config = self.config.permissions
-        if config is None:
-            return None
-
-        def definitions(items):
-            result = {}
-            for key, item in items.items():
-                fields = asdict(item)
-                del fields["id"]
-                result[key] = fields
-            return result
-
-        def operations(items):
-            return {
-                key: {
-                    "display_name": item.display_name or key,
-                    "description": item.description,
-                    "required_permission_groups": item.required_permission_groups,
-                }
-                for key, item in items.items()
-            }
-
-        account = config.connected_account_required_groups
-        manifest = {
-            "version": config.version,
-            "scopes": definitions(config.scopes),
-            "groups": definitions(config.groups),
-            "controls": [asdict(control) for control in config.controls],
-            "actions": operations(self.config.actions),
-            "polling_triggers": operations(self.config.polling_triggers),
-            "connected_account": None if account is None else {"required_permission_groups": account},
-        }
-        return json.loads(json.dumps(manifest, sort_keys=True))
-
-    def get_permission_groups(self) -> tuple[PermissionGroupActions, ...]:
-        """Return selectable groups WITH action and scope dependencies for a UI.
-
-        Includes labels, OR-of-AND scope options, resource-specific provider
-        definitions, and each action's complete AND requirements. Actions that
-        need several groups appear in every required group. Empty-requirement
-        actions have no selectable group and remain in the manifest.
-        Returns an empty tuple for legacy configurations. This is metadata,
-        not authorization; the platform must validate and store selections.
-        """
-        config = self.config.permissions
-        if config is None:
-            return ()
-        return tuple(
-            PermissionGroupActions(
-                group.id, group.display_name, group.description, group.scope_options,
-                tuple(scope for key, scope in config.scopes.items()
-                      if any(key in option for option in group.scope_options)),
-                tuple(PermissionAction(name, action.display_name or name, action.description,
-                                       tuple(action.required_permission_groups))
-                      for name, action in self.config.actions.items()
-                      if action.required_permission_groups and group.id in action.required_permission_groups),
-            )
-            for group in config.groups.values()
-        )
 
     def _validate_auth(self, context: ExecutionContext) -> None:
         """Validate the auth envelope's credentials against ``auth.fields``.

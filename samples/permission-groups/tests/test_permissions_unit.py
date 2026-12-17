@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from autohive_integrations_sdk import ExecutionContext, PermissionContext, ResultType
+from autohive_integrations_sdk import ExecutionContext, ResultType
 
 pytestmark = pytest.mark.unit
 spec = importlib.util.spec_from_file_location(
@@ -16,23 +16,13 @@ spec.loader.exec_module(module)
 integration = module.integration
 
 
-@pytest.mark.asyncio
-async def test_read_workspace_with_broad_provider_access():
-    context = ExecutionContext(
-        permissions=PermissionContext(
-            allowed_groups={"files.read"},
-            allowed_scopes={"files_read"},
-            granted_scopes={"files_read", "files_write"},
-            policy_version="workspace-1",
-        )
-    )
-    assert (
-        await integration.execute_action("list_files", {}, context)
-    ).type == ResultType.ACTION
-    for name in ("update_file", "copy_file"):
-        result = await integration.execute_action(name, {}, context)
-        assert result.type == ResultType.ACTION_ERROR
-        assert result.result.details["reason"] == "group_disabled"
+def test_manifest_describes_scope_alternatives_and_operations():
+    manifest = integration.get_permission_manifest()
+    assert manifest["groups"]["files.read"]["scope_options"] == [
+        ["files_read"], ["files_write"]
+    ]
+    assert manifest["polling_triggers"]["changes"]["required_permission_groups"] == ["files.read"]
+    assert manifest["connected_account"]["required_permission_groups"] == []
 
 
 def test_ui_retains_multiple_required_groups():
@@ -42,15 +32,8 @@ def test_ui_retains_multiple_required_groups():
 
 
 @pytest.mark.asyncio
-async def test_edit_workspace_selects_one_complete_scope_option():
-    context = ExecutionContext(
-        permissions=PermissionContext(
-            allowed_groups={"files.read", "files.edit"},
-            allowed_scopes={"files_write"},
-            granted_scopes={"files_write"},
-            policy_version="workspace-2",
-        )
-    )
+async def test_sample_actions_use_standard_context():
+    context = ExecutionContext()
     for name in ("list_files", "update_file", "copy_file"):
         assert (
             await integration.execute_action(name, {}, context)
@@ -59,13 +42,8 @@ async def test_edit_workspace_selects_one_complete_scope_option():
 
 @pytest.mark.asyncio
 async def test_sample_poll_and_local_identity():
-    context = ExecutionContext(
-        permissions=PermissionContext(
-            ["files.read"], ["files_read"], ["files_read"], "1"
-        )
-    )
+    context = ExecutionContext()
     assert await integration.execute_polling_trigger("changes", {}, None, context)
-    context.permissions = PermissionContext([], [], [], "2")
     assert (
         await integration.get_connected_account(context)
     ).type == ResultType.CONNECTED_ACCOUNT

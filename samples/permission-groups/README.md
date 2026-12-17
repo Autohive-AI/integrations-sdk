@@ -17,15 +17,13 @@ From the SDK repository root, with Python 3.13+ and the development SDK installe
 python -m pytest samples/permission-groups/tests/test_permissions_unit.py -q
 ```
 
-The tests cover a read workspace with a broader provider token, both groups for
-copying, and one selected write scope that supports reading and editing. The
-sample-local `pytest.ini` is for standalone use. Remove it when copying into an
-integrations monorepo. This is a contract example, not a complete publishable
-integration package. See [the author guide](../../docs/manual/permissions.md)
-for runtime, error, migration, and platform requirements.
+The tests check the exported manifest, group dependencies and offline handlers.
+The sample-local `pytest.ini` is for standalone use. Remove it when copying into
+an integrations monorepo.
 
-The Documents control offers Off and Basic. Team accounts also support
-Manage. These choices describe the UI. The trusted runtime supplies the
-effective policy. The changes poll requires file read access. The local
-account lookup uses no data scopes but still requires a policy.
-Use integration.get_permission_manifest() to inspect all declarations.
+The Documents control offers Off and Basic. Team accounts also support Manage.
+The changes poll requires file read access. The local account lookup uses no
+data scopes. Inspect the declarations with `integration.get_permission_manifest()`.
+The platform must calculate availability and check access before dispatch.
+Running these handlers directly skips that step. See the
+[author guide](../../docs/manual/permissions.md).

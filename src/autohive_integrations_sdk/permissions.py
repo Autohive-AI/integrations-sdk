@@ -1,11 +1,10 @@
-"""Provider-neutral permission definitions and pure authorization checks.
+"""Static permission definitions for platform discovery.
 
-Scope IDs are local references. The platform supplies current policy and verified
-provider-usable scopes; this module does not perform consent or grant reduction.
+The platform evaluates these requirements at discovery and before dispatch.
 """
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any
@@ -88,32 +87,6 @@ def _ids(value, path, *, nonempty=False):
     if len(set(result)) != len(result):
         raise ValueError(f"{path} contains duplicates")
     return result
-
-
-@dataclass(frozen=True)
-class PermissionContext:
-    """Immutable policy supplied by the trusted platform for each execution.
-
-    All scope values are local IDs. ``granted_scopes`` contains access verified
-    usable now, not a provider grant inventory or evidence of grant removal.
-    Collection inputs are defensively copied. A non-empty policy version is
-    required; the platform must check freshness before dispatch and resume.
-    """
-
-    allowed_groups: frozenset[str]
-    allowed_scopes: frozenset[str]
-    granted_scopes: frozenset[str]
-    policy_version: str
-
-    def __post_init__(self):
-        for name in ("allowed_groups", "allowed_scopes", "granted_scopes"):
-            value = getattr(self, name)
-            if not isinstance(value, (set, frozenset, list, tuple)):
-                raise TypeError(f"{name} must be a collection of IDs")
-            object.__setattr__(
-                self, name, frozenset(_text(item, name) for item in value)
-            )
-        _text(self.policy_version, "policy_version")
 
 
 @dataclass(frozen=True)
@@ -350,101 +323,6 @@ class PermissionConfig:
     def group_resource(self, group: str) -> str:
         """Return the single resource shared by all alternatives for a group."""
         return self.scopes[self.groups[group].scope_options[0][0]].resource
-
-
-class PermissionDeniedError(Exception):
-    """Safe structured denial. No credentials or action inputs are included.
-
-    Reasons: missing_policy, unclassified_operation, unknown_group,
-    group_disabled, scope_disabled, provider_access_missing. The last reason
-    requests platform access review; it must not start consent automatically.
-    """
-
-    def __init__(
-        self,
-        reason: str,
-        required_groups: Sequence[str] = (),
-        scope_options: Mapping[str, tuple[tuple[str, ...], ...]] | None = None,
-    ):
-        self.reason = reason
-        self.required_groups = tuple(required_groups)
-        self.scope_options = dict(scope_options or {})
-        super().__init__(f"Permission denied: {reason}")
-
-    def to_dict(self) -> dict[str, Any]:
-        """Return JSON-compatible error details without credentials."""
-        return {
-            "code": "permission_denied",
-            "reason": self.reason,
-            "required_groups": list(self.required_groups),
-            "scope_options": {
-                key: [list(option) for option in options]
-                for key, options in self.scope_options.items()
-            },
-        }
-
-
-@dataclass(frozen=True)
-class PermissionAvailability:
-    """An operation's availability and its denial, if any."""
-
-    allowed: bool
-    required_permission_groups: tuple[str, ...] | None
-    error: PermissionDeniedError | None = None
-
-
-def evaluate_permissions(
-    config: PermissionConfig | None,
-    permissions: PermissionContext | None,
-    required_groups: Sequence[str] | None,
-) -> PermissionAvailability:
-    """Evaluate one operation with AND groups and complete intersected options.
-
-    A missing config means legacy behavior. New-contract operations require a
-    typed context even for explicit empty requirements. Unknown runtime IDs
-    never provide access. The first denial follows declaration order.
-    """
-    if config is None:
-        return PermissionAvailability(True, required_groups)
-    if required_groups is None:
-        return PermissionAvailability(
-            False, None, PermissionDeniedError("unclassified_operation")
-        )
-    try:
-        requirements = _ids(required_groups, "required_permission_groups")
-    except ValueError:
-        return PermissionAvailability(
-            False, None, PermissionDeniedError("unclassified_operation")
-        )
-    options = {
-        key: config.groups[key].scope_options
-        for key in requirements
-        if key in config.groups
-    }
-
-    def denied(reason):
-        return PermissionAvailability(
-            False, requirements, PermissionDeniedError(reason, requirements, options)
-        )
-
-    if any(key not in config.groups for key in requirements):
-        return denied("unknown_group")
-    if len({config.group_resource(key) for key in requirements}) > 1:
-        return denied("unclassified_operation")
-    if not isinstance(permissions, PermissionContext):
-        return denied("missing_policy")
-    for key in requirements:
-        if key not in permissions.allowed_groups:
-            return denied("group_disabled")
-        group = config.groups[key]
-        if not any(
-            set(option) <= permissions.allowed_scopes for option in group.scope_options
-        ):
-            return denied("scope_disabled")
-        usable = permissions.allowed_scopes & permissions.granted_scopes
-        if not any(set(option) <= usable for option in group.scope_options):
-            return denied("provider_access_missing")
-    return PermissionAvailability(True, requirements)
 
 
 @dataclass(frozen=True)

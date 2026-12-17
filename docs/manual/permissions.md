@@ -4,8 +4,9 @@ This contract is available in the SDK development source. It does not enable
 platform selection, policy storage, consent, or provider grant reduction.
 Deploy platform support and enforce a suitable minimum SDK version before
 publishing integrations that use it. No release version is selected here.
-Older SDKs can ignore new configuration fields, so metadata alone cannot secure
-execution on an old runtime.
+The SDK validates declarations and exports the manifest. Direct SDK calls
+do not check workspace policy or provider grants. The platform must authorize
+each operation before it invokes the integration.
 
 ## Definitions
 
@@ -122,44 +123,6 @@ Optional account enrichment must not force every workspace to enable data access
 Use identity claims with empty requirements where suitable, or declare the actual
 requirements for account lookup.
 
-## Runtime policy
-
-The trusted platform constructs a fresh typed policy for each execution and
-resumed task. Never accept it from action inputs or arbitrary metadata.
-
-```python
-from autohive_integrations_sdk import ExecutionContext, PermissionContext
-
-context = ExecutionContext(
-    auth=auth_envelope,
-    permissions=PermissionContext(
-        allowed_groups={"files.read"},
-        allowed_scopes={"files_read"},
-        granted_scopes={"files_read", "files_write"},
-        policy_version="workspace-policy-42",
-    ),
-)
-```
-
-The frozen object copies its collections to `frozenset`. It requires a non-empty
-policy version. The SDK does not check that version against stored policy; the
-platform must reject stale dispatches. All scopes here are local IDs.
-`granted_scopes` means access the platform has verified as usable for this call.
-It is not a provider grant inventory or evidence that unwanted grants were removed.
-Version 1 rejects multi-resource operations.
-
-The shared evaluator requires every operation group to be in `allowed_groups`.
-For each group, one complete option must be in
-`allowed_scopes & granted_scopes`. Satisfying different alternatives in those two
-sets is insufficient. Unknown IDs do not provide access. The SDK never widens a
-selection or starts consent. New-contract operations require a typed policy even
-when their requirement list is empty.
-
-Actions check before input conversion, handler construction, or handler execution.
-Polling triggers and connected-account lookup check before handler construction
-and requests. Missing policy, unknown groups, and unclassified runtime operations
-fail closed. Legacy configurations retain their previous execution behavior.
-
 ## Discovery and UI helpers
 
 Call `Integration.load(path).get_permission_manifest()` without importing handlers.
@@ -182,79 +145,33 @@ for group in groups:
         print(scope.id, scope.display_name, scope.resource, scope.scope)
     for action in group.actions:
         print(action.name, action.display_name, action.required_permission_groups)
-
-# Includes blocked actions and structured reasons, not only available actions.
-availability = integration.get_action_availability(context)
-
-# Trusted dynamic-operation code can apply additional catalogue requirements.
-integration.require_permission_groups(context, "files.read", "files.edit")
 ```
 
-`get_permission_groups()` returns `PermissionGroupActions` views. An action that
-needs multiple groups appears in each group with its COMPLETE AND requirement
-list. Selecting one row must not authorize it. Operations with empty requirements
-belong to no group but remain in `get_action_availability()`. Legacy configurations
-return an empty group tuple. Availability evaluates permission policy only; it
-does not check registration, input schemas, or credential shape. Execution repeats
-the same check before use.
+An action appears in each required group. Keep its full list of requirements
+when displaying it. Operations with empty requirements remain in the manifest.
+Legacy integrations return an empty group tuple.
 
-`config.permissions` exposes all validated group and scope definitions plus
-`connected_account_required_groups`; polling definitions also retain their
-requirements. These dependencies let the platform build supported permission
-plans. The SDK does not choose a least-privileged provider plan or rank alternatives.
-Do not combine all options into a consent request. Validate a proposed selection
-with the shared `evaluate_permissions()` helper for each required operation;
-for selection-only validation, use selected scopes for both allowed and granted
-sets, then separately check verified provider access before activation.
+## Platform enforcement
 
-A dynamic discovery action may declare an empty static requirement list. Its
-trusted executor must obtain each operation's requirements from the server-owned
-catalogue and call the evaluator on every execution. Never accept requirements
-from an agent. `evaluate_permissions(config, policy, None)` reports an unclassified
-operation.
+Use one platform evaluator for action availability and dispatch. During discovery,
+mark blocked actions as unavailable and return safe reasons. Before dispatch,
+check the current caller, workspace, selected account, integration version,
+manifest and policy again. Repeat the check for each account and on resume.
+Apply the same rules to polling and connected-account lookup.
 
-## Errors and wire compatibility
+For each required group, verify that the workspace enabled it. At least one
+complete scope option must be present in the intersection of workspace-allowed
+and verified usable scopes for the same account and resource. A broad token
+alone cannot enable a disabled group. Deny unknown operations and missing
+policy, even when an operation declares an empty list. Never accept requirements
+from tool inputs. Block dynamic calls unless the platform can identify and
+authorize the exact operation before dispatch.
 
-`PermissionDeniedError` has `reason`, `required_groups`, and `scope_options`.
-`to_dict()` returns JSON-compatible safe details with code `permission_denied`.
+The platform owns consent and provider grant management. A local reduction
+does not revoke a provider grant. A narrower token does not prove removal.
+Handlers can use credentials directly. Review their provider calls against the
+declared requirements.
 
-| Reason | Meaning |
-|---|---|
-| `missing_policy` | A typed runtime policy is missing. |
-| `unclassified_operation` | Runtime requirements are missing or malformed. |
-| `unknown_group` | A required group has no trusted definition. |
-| `group_disabled` | The workspace did not enable a required group. |
-| `scope_disabled` | Allowed scopes contain no complete supported option. |
-| `provider_access_missing` | Allowed/granted intersection contains no complete option; platform access review may be needed. |
-
-Action denials return `IntegrationResult(type=ResultType.ACTION_ERROR, ...)`.
-`result` is a `PermissionActionError`, a subclass of `ActionError`, with `message`,
-`cost_usd` (None), `code` (`permission_denied`), and `details` (`to_dict()` output).
-The lambda wrapper can continue to serialize the dataclass with `asdict()`.
-Normal `ActionError` fields and serialization remain unchanged. No new result type
-is introduced. Errors contain no tokens, credentials, or action inputs.
-Polling, account lookup, and explicit requirement checks raise the typed error.
-A dynamic check raised inside an action also becomes the same action error.
-A denial requests platform review; it never automatically selects broader scopes
-or starts provider consent.
-
-## Platform responsibilities and limits
-
-The platform owns selection UI, policy storage, authoritative dispatch checks,
-current-version checks, account binding, consent, and provider grant management.
-Group definitions expose dependencies; they do not implement these workflows.
-
-A local reduction does not remove a provider grant. A narrower token does
-not prove removal. Review all consumers before changing shared grants.
-
-SDK permission checks do not sandbox trusted Python. Existing handlers can read
-credentials and use `context.fetch()`. These checks cannot prove that a handler
-uses only its declared endpoints. Integration code remains trusted and reviewed.
-A controlled discovery service must keep its credentials behind its own executor.
-Immutability prevents accidental policy edits, not arbitrary same-process Python.
-
-To migrate, map endpoint-specific requirements, add explicit classifications to
-all actions/polls/account lookup, remove `auth.scopes`, and supply typed policy
-from the runtime. Add denial and scope-option tests. Enable publication only after
-platform support and minimum-runtime enforcement are deployed. Existing version
-pins are unchanged by this feature.
+To migrate, classify every operation, remove `auth.scopes` and test the exported
+manifest. Keep publication disabled until the platform enforces the contract
+and checks SDK compatibility.

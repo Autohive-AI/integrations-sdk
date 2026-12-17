@@ -272,7 +272,6 @@ coexist with this contract. A connected-account handler also needs an explicit
 `permissions.connected_account.required_permission_groups` declaration.
 
 See [Permission groups and selectable scopes](permissions.md) for the full schema,
-immutable runtime context, UI dependency helper, error payload, compatibility, and
-mandatory platform work. Configurations without `permissions` retain legacy
-behavior. Do not publish new-contract integrations until the platform enforces a
-suitable SDK minimum and supplies current workspace policy.
+manifest export and platform enforcement requirements. Configurations without
+`permissions` retain legacy behavior. Only publish opted-in integrations after
+the platform checks SDK compatibility and authorizes every dispatch.

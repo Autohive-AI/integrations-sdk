@@ -254,8 +254,6 @@ Existing integrations without this feature continue working without changes. Set
 
 When `permissions.version: 1` is enabled, registration requires
 `permissions.connected_account.required_permission_groups`. Use an explicit
-empty list when identity claims suffice. Account lookup requires a typed runtime
-policy and applies the shared permission evaluator before handler construction.
-It raises `PermissionDeniedError` if access is missing. Optional enrichment must
-not require every workspace to select extra data permissions. See
-[Permission groups](permissions.md) for configuration and platform requirements.
+empty list when identity claims suffice. The platform must authorize the
+lookup before dispatch. The SDK validates the declaration at registration
+and uses the standard execution context. See [Permission groups](permissions.md).

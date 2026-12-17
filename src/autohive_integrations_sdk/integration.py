@@ -28,7 +28,7 @@ Typical usage::
 # Standard Library Imports
 from abc import ABC, abstractmethod
 import asyncio
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, field
 from datetime import timedelta
 from enum import Enum
 import json
@@ -38,7 +38,7 @@ import os
 import re
 import sys
 from pathlib import Path
-from typing import Dict, Any, List, Optional, Union, Type, TypeVar, Generic, ClassVar, Collection
+from typing import TYPE_CHECKING, Dict, Any, List, Optional, Union, Type, TypeVar, Generic, ClassVar, Collection
 from urllib.parse import urlencode
 
 # Third-Party Imports
@@ -51,6 +51,9 @@ from autohive_integrations_sdk import __version__
 from autohive_integrations_sdk.files import (
     SCHEMA_STORE, FileTransferError, convert_file_inputs, convert_file_outputs,
 )
+
+if TYPE_CHECKING:
+    from autohive_integrations_sdk.permissions import PermissionConfig
 
 
 def _schema_validator(schema: Dict[str, Any]) -> Draft7Validator:
@@ -216,7 +219,7 @@ class ActionError:
     """Error result returned by action handlers for expected/application-level errors.
 
     When returned from an action handler, output schema validation is skipped
-    and the error is returned to the caller as a ResultType.ERROR result.
+    and the error is returned to the caller as a ResultType.ACTION_ERROR result.
 
     Args:
         message: Human-readable error message
@@ -297,13 +300,16 @@ class SchemaDefinition:
 
 @dataclass
 class Action(SchemaDefinition):
-    """Empty dataclass that inherits from SchemaDefinition"""
-    pass
+    """An action schema, optional UI label, and explicit AND group requirements."""
+    required_permission_groups: Optional[tuple[str, ...]] = None
+    display_name: Optional[str] = None
 
 @dataclass
 class PollingTrigger(SchemaDefinition):
     """Definition of a polling trigger"""
     polling_interval: timedelta = field(default_factory=timedelta)
+    required_permission_groups: Optional[tuple[str, ...]] = None
+    display_name: Optional[str] = None
 
 @dataclass
 class IntegrationConfig:
@@ -314,6 +320,7 @@ class IntegrationConfig:
     auth: Dict[str, Any]
     actions: Dict[str, Action]
     polling_triggers: Dict[str, PollingTrigger]
+    permissions: "PermissionConfig | None" = None
 
 # ---- Base Handler Classes ----
 class ActionHandler(ABC):
@@ -417,7 +424,7 @@ class ExecutionContext:
     """
     def __init__(
         self,
-        auth: Dict[str, Any] = {}, 
+        auth: Dict[str, Any] = {},
         request_config: Optional[Dict[str, Any]] = None,
         metadata: Optional[Dict[str, Any]] = None,
         logger: Optional[logging.Logger] = None,
@@ -706,6 +713,13 @@ class Integration:
     def __init__(self, config: IntegrationConfig):
         self.config = config
         """Integration configuration"""
+        if config.permissions is not None:
+            if "scopes" in config.auth:
+                raise ConfigurationError("permissions cannot be combined with auth.scopes")
+            try:
+                config.permissions.validate_operations(config.actions, config.polling_triggers)
+            except (ValueError, TypeError) as error:
+                raise ConfigurationError(str(error)) from error
         self._action_handlers: Dict[str, Type[ActionHandler]] = {}
         """Action handlers"""
         self._polling_handlers: Dict[str, Type[PollingTriggerHandler]] = {}
@@ -739,24 +753,68 @@ class Integration:
         if not config_path.exists():
             raise ConfigurationError(f"Configuration file not found: {config_path}")
 
-        try:
-            with open(config_path, 'r') as f:
-                config_data = json.load(f)
-        except json.JSONDecodeError as e:
-            raise ConfigurationError(f"Invalid JSON configuration: {e}")
-        
-        # Parse configuration sections
-        actions = cls._parse_actions(config_data.get("actions", {}))
-        polling_triggers = cls._parse_polling_triggers(config_data.get("polling_triggers", {}))
+        duplicate_keys = []
+        constants = []
 
-        config = IntegrationConfig(
-            name=config_data["name"],
-            version=config_data["version"],
-            description=config_data["description"],
-            auth=config_data.get("auth", {}),
-            actions=actions,
-            polling_triggers=polling_triggers
-        )
+        def non_json_constant(value):
+            constants.append(value)
+            return float(value)
+
+        def config_object(pairs):
+            result = {}
+            for key, value in pairs:
+                if key in result:
+                    duplicate_keys.append(key)
+                result[key] = value
+            return result
+
+        try:
+            with open(config_path, 'r', encoding='utf-8') as f:
+                config_data = json.load(f, object_pairs_hook=config_object, parse_constant=non_json_constant)
+        except (json.JSONDecodeError, UnicodeDecodeError) as e:
+            raise ConfigurationError(f"Invalid JSON configuration: {e}") from e
+
+        if not isinstance(config_data, dict):
+            raise ConfigurationError("Configuration must be a JSON object")
+        permissions = None
+        if "permissions" in config_data:
+            from autohive_integrations_sdk.permissions import PermissionConfig
+
+            if constants:
+                raise ConfigurationError("Invalid JSON constant in permission configuration")
+            if not isinstance(config_data.get("auth", {}), dict):
+                raise ConfigurationError("auth must be an object")
+            for section in ("actions", "polling_triggers"):
+                operations = config_data.get(section, {})
+                if not isinstance(operations, dict):
+                    raise ConfigurationError(f"{section} must be an object")
+                for name, operation in operations.items():
+                    if not isinstance(operation, dict) or operation.get("display_name", "") is None:
+                        raise ConfigurationError(f"Invalid {section}.{name} or display_name")
+
+            if duplicate_keys:
+                raise ConfigurationError("Duplicate JSON keys in permission-contract configuration")
+            try:
+                permissions = PermissionConfig.parse(config_data["permissions"])
+            except (ValueError, TypeError) as error:
+                raise ConfigurationError(str(error)) from error
+
+        try:
+            # Parse configuration sections
+            actions = cls._parse_actions(config_data.get("actions", {}))
+            polling_triggers = cls._parse_polling_triggers(config_data.get("polling_triggers", {}))
+
+            config = IntegrationConfig(
+                name=config_data["name"],
+                version=config_data["version"],
+                description=config_data["description"],
+                auth=config_data.get("auth", {}),
+                actions=actions,
+                polling_triggers=polling_triggers,
+                permissions=permissions,
+            )
+        except (KeyError, IndexError, TypeError, ValueError, OverflowError, AttributeError) as error:
+            raise ConfigurationError(f"Invalid integration configuration: {error}") from error
 
         return cls(config)
 
@@ -786,7 +844,9 @@ class Integration:
                 name=name,
                 description=data["description"],
                 input_schema=data["input_schema"],
-                output_schema=data["output_schema"]
+                output_schema=data["output_schema"],
+                required_permission_groups=data.get("required_permission_groups"),
+                display_name=data.get("display_name"),
             )
 
         return actions
@@ -803,7 +863,9 @@ class Integration:
                 description=data["description"],
                 polling_interval=interval,
                 input_schema=data["input_schema"],
-                output_schema=data["output_schema"]
+                output_schema=data["output_schema"],
+                required_permission_groups=data.get("required_permission_groups"),
+                display_name=data.get("display_name"),
             )
 
         return triggers
@@ -880,6 +942,8 @@ class Integration:
             ```
         """
         def decorator(handler_class: Type[ConnectedAccountHandler]):
+            if self.config.permissions is not None and self.config.permissions.connected_account_required_groups is None:
+                raise ConfigurationError("permissions.connected_account.required_permission_groups is required")
             self._connected_account_handler = handler_class
             return handler_class
         return decorator

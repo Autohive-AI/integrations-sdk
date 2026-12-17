@@ -249,3 +249,11 @@ Missing registration, invalid auth, or a return value such as `None` raises `Val
 ## Migration Notes
 
 Existing integrations without this feature continue working without changes. Setting `supports_connected_account: false` (or omitting the field) means the system won't attempt to fetch account information.
+
+## Versioned permission contract
+
+When `permissions.version: 1` is enabled, registration requires
+`permissions.connected_account.required_permission_groups`. Use an explicit
+empty list when identity claims suffice. The platform must authorize the
+lookup before dispatch. The SDK validates the declaration at registration
+and uses the standard execution context. See [Permission groups](permissions.md).

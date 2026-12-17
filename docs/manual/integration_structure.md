@@ -122,6 +122,7 @@ Use an integration-local `pytest.ini` only for standalone projects. When copying
 |-------|------|-------------|
 | `display_name` | string | Human-readable name for the UI (recommended) |
 | `auth` | object | Authentication configuration (omit for public APIs) |
+| `permissions` | object | Development contract: versioned groups and selectable scope options; see [Permissions](permissions.md) |
 | `supports_billing` | boolean | Enable cost tracking via `ActionResult.cost_usd` (see [billing docs](billing.md)) |
 | `supports_connected_account` | boolean | Enable connected account display (see [connected account docs](connected_account.md)) |
 
@@ -259,3 +260,18 @@ hiveup test my-integration
 ```
 
 See the tooling repo's documentation for setup instructions and the full list of checks.
+
+## Versioned permission requirements (development)
+
+With `permissions.version: 1`, every action and polling trigger must declare
+`required_permission_groups`, including `[]` for an operation without selectable
+data access. Multiple groups are AND requirements. Group `scope_options` are
+OR-of-AND local scope IDs, qualified by provider resource definitions. A complete
+option must be both workspace-allowed and provider-usable. `auth.scopes` cannot
+coexist with this contract. A connected-account handler also needs an explicit
+`permissions.connected_account.required_permission_groups` declaration.
+
+See [Permission groups and selectable scopes](permissions.md) for the full schema,
+configuration validation and platform enforcement requirements. Configurations without
+`permissions` retain legacy behavior. Only publish opted-in integrations after
+the platform checks SDK compatibility and authorizes every dispatch.

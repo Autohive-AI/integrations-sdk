@@ -1,0 +1,175 @@
+{
+  "name": "Permission groups demo",
+  "version": "0.1.0",
+  "description": "Offline example of workspace permission checks.",
+  "entry_point": "permission_groups.py",
+  "permissions": {
+    "version": 1,
+    "scopes": {
+      "files_read": {
+        "resource": "https://api.example.com",
+        "scope": "files:read",
+        "display_name": "Read files",
+        "description": "View names and contents without changing them."
+      },
+      "files_write": {
+        "resource": "https://api.example.com",
+        "scope": "files:write",
+        "display_name": "Read and edit files"
+      }
+    },
+    "groups": {
+      "files.read": {
+        "display_name": "Read files",
+        "description": "Find and read files.",
+        "scope_options": [
+          [
+            "files_read"
+          ],
+          [
+            "files_write"
+          ]
+        ]
+      },
+      "files.edit": {
+        "display_name": "Edit files",
+        "description": "Create or change files.",
+        "scope_options": [
+          [
+            "files_write"
+          ]
+        ]
+      }
+    },
+    "controls": [
+      {
+        "id": "files",
+        "display_name": "Documents",
+        "icon": "files",
+        "description": "Choose access to your files.",
+        "account_types": [
+          "personal",
+          "team"
+        ],
+        "options": [
+          {
+            "id": "off",
+            "display_name": "Off",
+            "groups": []
+          },
+          {
+            "id": "basic",
+            "display_name": "Basic",
+            "description": "View files.",
+            "groups": [
+              "files.read"
+            ]
+          },
+          {
+            "id": "manage",
+            "display_name": "Manage",
+            "groups": [
+              "files.read",
+              "files.edit"
+            ],
+            "account_types": [
+              "team"
+            ]
+          }
+        ]
+      }
+    ],
+    "connected_account": {
+      "required_permission_groups": []
+    }
+  },
+  "actions": {
+    "list_files": {
+      "display_name": "List files",
+      "description": "List files",
+      "required_permission_groups": [
+        "files.read"
+      ],
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ]
+      }
+    },
+    "update_file": {
+      "display_name": "Update a file",
+      "description": "Update a file",
+      "required_permission_groups": [
+        "files.edit"
+      ],
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ]
+      }
+    },
+    "copy_file": {
+      "display_name": "Read and copy a file",
+      "description": "Read and copy a file",
+      "required_permission_groups": [
+        "files.read",
+        "files.edit"
+      ],
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ]
+      }
+    }
+  },
+  "auth": {
+    "type": "platform",
+    "provider": "Example Drive"
+  },
+  "polling_triggers": {
+    "changes": {
+      "description": "Find changed files.",
+      "display_name": "File changes",
+      "polling_interval": "5m",
+      "required_permission_groups": [
+        "files.read"
+      ],
+      "input_schema": {
+        "type": "object"
+      },
+      "output_schema": {
+        "type": "object"
+      }
+    }
+  }
+}

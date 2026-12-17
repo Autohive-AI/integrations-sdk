@@ -1,0 +1,129 @@
+[
+  {
+    "path": "/permissions",
+    "value": null
+  },
+  {
+    "path": "/permissions/version",
+    "value": true
+  },
+  {
+    "path": "/auth/scopes",
+    "value": []
+  },
+  {
+    "path": "/permissions/groups/view/scope_options",
+    "value": [
+      [
+        "absent"
+      ]
+    ]
+  },
+  {
+    "path": "/permissions/scopes/headers/resource",
+    "value": "https://other.example.test"
+  },
+  {
+    "path": "/permissions/scopes/send/resource",
+    "value": "https://other.example.test"
+  },
+  {
+    "path": "/permissions/connected_account",
+    "value": {}
+  },
+  {
+    "path": "/actions/read/required_permission_groups",
+    "value": [
+      "unknown"
+    ]
+  },
+  {
+    "path": "/actions/read/required_permission_groups"
+  },
+  {
+    "path": "/polling_triggers/inbox/required_permission_groups"
+  },
+  {
+    "path": "/permissions/controls/1/id",
+    "value": "view"
+  },
+  {
+    "path": "/permissions/controls/0/icon",
+    "value": "https://bad.example.test"
+  },
+  {
+    "path": "/permissions/controls/0/icon",
+    "value": "unregistered"
+  },
+  {
+    "path": "/permissions/controls/0/description",
+    "value": "<a>Click</a>"
+  },
+  {
+    "path": "/permissions/controls/0/options/0/id",
+    "value": "none"
+  },
+  {
+    "path": "/permissions/controls/0/options/1/id",
+    "value": "off"
+  },
+  {
+    "path": "/permissions/controls/0/options/1/groups",
+    "value": [
+      "absent"
+    ]
+  },
+  {
+    "path": "/permissions/controls/0/options/1/groups",
+    "value": [
+      "send"
+    ]
+  },
+  {
+    "path": "/permissions/controls/0/options/1/groups",
+    "value": [
+      "view",
+      "send"
+    ]
+  },
+  {
+    "path": "/permissions/controls/0/options/1/account_types",
+    "value": []
+  },
+  {
+    "path": "/permissions/controls/0/options",
+    "value": [
+      {
+        "id": "on",
+        "display_name": "On",
+        "groups": [
+          "view"
+        ]
+      }
+    ]
+  },
+  {
+    "path": "/permissions/controls",
+    "value": [
+      {
+        "id": "view",
+        "display_name": "View",
+        "icon": "email",
+        "options": [
+          {
+            "id": "off",
+            "display_name": "Off",
+            "groups": []
+          },
+          {
+            "id": "on",
+            "display_name": "On",
+            "groups": [
+              "view"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

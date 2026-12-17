@@ -316,7 +316,7 @@ class PermissionConfig:
         for operations in (actions, polling_triggers):
             for name, operation in operations.items():
                 _identifier(name, "operation name")
-                _label(operation.description, f"{name}.description")
+                _text(operation.description, f"{name}.description")
                 if operation.display_name is not None:
                     _label(operation.display_name, f"{name}.display_name")
                 operation.required_permission_groups = self.validate_requirements(

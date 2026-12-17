@@ -244,9 +244,29 @@ def test_duplicate_json_keys_rejected_for_new_contract_only(tmp_path, protected_
     assert Integration.load(path).config.name == "test-integration"
 
 
-def test_invalid_action_label(tmp_path, protected_config):
-    protected_config["actions"]["test_action"]["display_name"] = 42
-    with pytest.raises(ConfigurationError, match="display_name"):
+def test_preserve_operation_descriptions(tmp_path, protected_config):
+    action = "Read messages.\nReturns the full message body."
+    poll = "Find messages with size < 1000."
+    protected_config["actions"]["test_action"]["description"] = action
+    protected_config["polling_triggers"]["test_trigger"]["description"] = poll
+
+    config = load(tmp_path, protected_config).config
+    assert config.actions["test_action"].description == action
+    assert config.polling_triggers["test_trigger"].description == poll
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("display_name", 42),
+        ("display_name", "Read\nmail"),
+        ("description", 42),
+        ("description", " "),
+    ],
+)
+def test_invalid_action_text(tmp_path, protected_config, field, value):
+    protected_config["actions"]["test_action"][field] = value
+    with pytest.raises(ConfigurationError, match=field):
         load(tmp_path, protected_config)
 
 

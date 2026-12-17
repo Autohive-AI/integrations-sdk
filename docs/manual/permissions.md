@@ -68,9 +68,13 @@ integration metadata, action descriptions, and input/output schemas. See the
 | `permissions.groups` | Object keyed by stable group IDs. Each value requires `display_name` and `scope_options`; `description` is optional. |
 | `scope_options` | Non-empty list of non-empty local scope ID lists. Inner lists are AND; outer lists are OR. |
 | `actions.<name>.required_permission_groups` | Explicit list with AND semantics, required on every new-contract action. |
-| `actions.<name>.display_name` | Optional action label; group helper falls back to the action name. |
+| `actions.<name>.display_name` | Optional plain-text action label. |
 | `polling_triggers.<name>.required_permission_groups` | Same explicit AND list, required on every new-contract poll. |
 | `permissions.connected_account.required_permission_groups` | Explicit AND list required when registering a connected-account handler. |
+
+Action and polling trigger descriptions must be non-empty strings. They can
+include line breaks and comparisons such as `size < 1000`. Use a single line
+of plain text for each optional `display_name`.
 
 ## Controls and levels
 
